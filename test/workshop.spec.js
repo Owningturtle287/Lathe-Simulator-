@@ -56,6 +56,11 @@ test('phone layout frames the machine and displays the remote readout in the rea
   await page.getByRole('button', { name: 'Controls', exact: true }).tap();
   await expect(page.getByRole('button', { name: 'Controls', exact: true })).toHaveAttribute('aria-expanded', 'false');
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)), { timeout: 15000 }).toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('#scene-loading')).toBeHidden({ timeout: 18000 });
+  await expect(page.getByRole('application', { name: 'Interactive 3D lathe workshop' })).toBeVisible();
   expect(errors).toEqual([]);
   await context.close();
 });

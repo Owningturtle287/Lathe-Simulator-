@@ -304,25 +304,28 @@ function exportPart(id) {
   const triangles = g.index.array;
   const bytes = new ArrayBuffer(84 + triangles.length / 3 * 50);
   const view = new DataView(bytes);
-  view.setUint32(80, triangles.length / 3, true);
+  let count = 0;
   for (let i = 0; i < triangles.length; i += 3) {
-    const px = 84 + i / 3 * 50;
     const coords = i => [pos.getX(i) / C.scale, pos.getY(i) / C.scale, pos.getZ(i) / C.scale];
     const [a, b, c] = [coords(triangles[i]), coords(triangles[i + 1]), coords(triangles[i + 2])];
     const v = b.map((x, j) => x - a[j]); const w = c.map((x, j) => x - a[j]);
     const norm = [v[1] * w[2] - v[2] * w[1], v[2] * w[0] - v[0] * w[2], v[0] * w[1] - v[1] * w[0]];
-    const n = Math.hypot(...norm) || 1;
+    const n = Math.hypot(...norm);
+    if (n < 1e-7) continue;
+    const px = 84 + count++ * 50;
     [...norm.map(v => v / n), ...a, ...b, ...c].forEach((value, j) => view.setFloat32(px + j * 4, value, true));
   }
+  view.setUint32(80, count, true);
+  const stl = bytes.slice(0, 84 + count * 50);
   g.dispose();
   const name = part.name.replace(/[^a-z0-9._-]/gi, '-').slice(0, 48) || 'lathe-part';
   if (window.LatheFiles) {
-    const data = new Uint8Array(bytes);
+    const data = new Uint8Array(stl);
     let raw = '';
     for (let i = 0; i < data.length; i += 32768) raw += String.fromCharCode(...data.subarray(i, i + 32768));
     window.LatheFiles.saveStl(name + '.stl', btoa(raw));
   } else {
-    const blob = new Blob([bytes], { type: 'model/stl' });
+    const blob = new Blob([stl], { type: 'model/stl' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;

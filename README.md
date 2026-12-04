@@ -5,8 +5,8 @@ A navigable manual-lathe simulator based on the photographed 2021 Harrison M300,
 ## Install on Android
 
 1. Open [Build M300 Workshop](https://github.com/Owningturtle287/Lathe-Simulator-/actions/workflows/build-workshop.yml) while signed in to GitHub.
-2. Open a successful run and download **M300-Workshop-Android** under Artifacts.
-3. Extract the ZIP on an Android device and open **M300-Workshop-Android.apk**. Android may prompt you to permit your browser or file manager to install the app.
+2. Open a successful run and download **M300-Workshop-Android.apk** under Artifacts.
+3. Open the downloaded APK on an Android device. Android may prompt you to permit your browser or file manager to install the app.
 
 The APK is signed with the build's debug key and bundles the complete workshop for offline use. It requires Android 8 or newer with a current, WebGL 2-capable Android System WebView. This artifact is a sideload build.
 

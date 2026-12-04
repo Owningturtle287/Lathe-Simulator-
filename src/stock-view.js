@@ -18,12 +18,13 @@ function threadRadius(angle, z, record, radius, depth) {
 export function partGeometry(record, detail = 1) {
   const count = Math.round(40 * detail);
   const last = record.outer.findLastIndex((radius, i) => radius > record.inner[i] + .015);
-  if (last < 0) return new T.BufferGeometry();
+  if (last < 0 && !record.grip) return new T.BufferGeometry();
   const rings = [];
   const append = (z, o, i = 0, t = 0) => rings.push({ z, o, i, t });
   if (record.grip) append(-record.grip, record.diameter / 2);
   const { step, outer, inner, thread } = record;
-  append(0, outer[0], inner[0], thread[0]);
+  if (last < 0) append(0, record.diameter / 2);
+  else append(0, outer[0], inner[0], thread[0]);
   for (let j = 1; j <= last + 1; j++) {
     const tread = thread[j - 1] > 0;
     const differs = Math.abs(outer[j] - outer[j - 1]) > .005 || Math.abs(inner[j] - inner[j - 1]) > .005 || thread[j] !== thread[j - 1];

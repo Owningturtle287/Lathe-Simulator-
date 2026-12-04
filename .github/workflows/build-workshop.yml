@@ -23,22 +23,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  android:
-    name: Verify and package Android & web
-    runs-on: ubuntu-latest
+  tests:
+    name: Verify machining and browser controls
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run test:browser
-      - uses: actions/setup-java@v4
+
+  android:
+    name: Package Android and web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: M300-Workshop-Web
+          path: dist
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
@@ -51,16 +75,14 @@ jobs:
           gradle -p android --no-daemon :app:assembleDebug
           mkdir -p packages
           cp android/app/build/outputs/apk/debug/app-debug.apk packages/M300-Workshop-Android.apk
-      - uses: actions/upload-artifact@v4
+      - name: Verify APK signature and bundled workshop
+        run: |
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify packages/M300-Workshop-Android.apk
+          unzip -t packages/M300-Workshop-Android.apk 'assets/index.html' 'assets/assets/*.js' 'assets/assets/*.css'
+      - uses: actions/upload-artifact@v7
         with:
-          name: M300-Workshop-Android
           path: packages/M300-Workshop-Android.apk
-          if-no-files-found: error
-          retention-days: 90
-      - uses: actions/upload-artifact@v4
-        with:
-          name: M300-Workshop-Web
-          path: dist
+          archive: false
           if-no-files-found: error
           retention-days: 90
 
@@ -68,7 +90,7 @@ jobs:
     name: Publish installable web build when Pages is configured
     if: github.ref == 'refs/heads/main'
     needs: android
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
@@ -82,7 +104,7 @@ jobs:
         uses: actions/configure-pages@v5
         continue-on-error: true
       - if: steps.pages.outcome == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: M300-Workshop-Web
           path: site

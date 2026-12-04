@@ -1,0 +1,64 @@
+name: Build M300 Workshop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'android/**'
+      - 'test/**'
+      - 'index.html'
+      - 'package*.json'
+      - 'vite.config.js'
+      - 'playwright.config.js'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workshop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Verify and package Android & web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build installable APK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;34.0.0"
+          gradle -p android --no-daemon :app:assembleDebug
+          mkdir -p packages
+          cp android/app/build/outputs/apk/debug/app-debug.apk packages/M300-Workshop-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M300-Workshop-Android
+          path: packages/M300-Workshop-Android.apk
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: M300-Workshop-Web
+          path: dist
+          if-no-files-found: error
+          retention-days: 90

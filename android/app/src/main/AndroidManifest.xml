@@ -6,7 +6,7 @@
         android:icon="@drawable/workshop_icon"
         android:allowBackup="false"
         android:hardwareAccelerated="true"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@style/WorkshopTheme"
         android:usesCleartextTraffic="false">
         <activity android:name=".WorkshopActivity"
                   android:exported="true"

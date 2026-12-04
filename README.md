@@ -20,7 +20,9 @@ The **M300-Workshop-Web** artifact contains the same app. Serve its contents ove
 4. Set the thread pitch and half nut on **Setup**. The inch dial arms engagement at a listed mark when one is available. The half nut remains engaged across a normal spindle stop so the carriage can return in reverse.
 5. Store the finished workpiece at the parts table. The simulator keeps the dimensions and geometry locally. The export button saves an STL in millimeters.
 
-Drag to orbit, two-finger drag or right-drag to pan, and pinch or scroll to zoom. The Workshop, Cutting, and Rear controls provide camera presets. W/A/S/D move the view. Arrow keys jog the two main axes and Space stops the machine when focus is on the canvas or the page background. The top-right DP700 appears automatically when the physical screen is outside the frame, facing away, or too small to read.
+Drag to orbit, two-finger drag or right-drag to pan, and pinch or scroll to zoom. The Workshop, Cutting, Gearbox, Apron, and Rear controls provide camera presets. W/A/S/D move the view. Arrow keys jog the two main axes and Space stops the machine when focus is on the canvas or the page background.
+
+The light control dock sits below the full-width view. Use the Machine, Handwheels, and Setup tabs, the section picker on narrow screens, or the chevron to collapse the dock. When the physical DP700 is out of view or too small to read, open **Readout** in the top right to see the live X and Z values.
 
 ## Simulation scope
 

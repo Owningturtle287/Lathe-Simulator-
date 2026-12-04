@@ -6,9 +6,10 @@ import { buildWorkshop } from './workshop.js';
 import { stockView } from './stock-view.js';
 
 const homes = {
-  workshop: { view: [4.8, 5.22, 11.6], at: [-.12, 2.10, 0] },
+  workshop: { view: [3.75, 5.53, 10.6], at: [-.14, 2.21, 0] },
   cutting: { view: [1.42, 3.97, 3.85], at: [-.89, 2.70, .12] },
-  gearbox: { view: [-3.3, 4.06, 3.35], at: [-2.46, 2.61, .34] },
+  gearbox: { view: [-2.90, 3.88, 3.08], at: [-2.44, 2.57, .70] },
+  apron: { view: [.46, 3.35, 2.84], at: [.17, 2.42, .93] },
   stock: { view: [-4.43, 3.72, 3.72], at: [-5.02, 1.47, 0] },
   tools: { view: [5.17, 3.48, 3.8], at: [4.87, 1.18, .10] },
   rear: { view: [-5.55, 5.53, -4.48], at: [-.9, 2.26, -.33] },
@@ -20,7 +21,7 @@ export function createScene(container, sim, ui) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.30;
+  renderer.toneMappingExposure = 1.23;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -30,8 +31,8 @@ export function createScene(container, sim, ui) {
   renderer.domElement.tabIndex = 0;
   container.prepend(renderer.domElement);
   const scene = new T.Scene();
-  scene.background = new T.Color(0x373a3a);
-  scene.fog = new T.FogExp2(0x4c514f, .032);
+  scene.background = new T.Color(0xdde6e4);
+  scene.fog = new T.FogExp2(0xbac6c1, .024);
   const environment = new RoomEnvironment();
   const pmrem = new T.PMREMGenerator(renderer);
   const probe = pmrem.fromScene(environment, .026, .1, 100);
@@ -39,8 +40,8 @@ export function createScene(container, sim, ui) {
   scene.environmentIntensity = .71;
   environment.dispose();
   pmrem.dispose();
-  scene.add(new T.HemisphereLight(0xe9f1fa, 0x817971, 1.60));
-  const key = new T.DirectionalLight(0xffeee1, 2.56);
+  scene.add(new T.HemisphereLight(0xeef5f7, 0x92928a, 1.67));
+  const key = new T.DirectionalLight(0xfff3e7, 2.58);
   key.position.set(-5, 10, 6);
   key.target.position.set(-.55, 1, -.4);
   key.castShadow = true;
@@ -78,6 +79,7 @@ export function createScene(container, sim, ui) {
 
   let travel = null;
   let currentView = 'workshop';
+  let atPreset = true;
   let open = false;
   let low = touch;
   let previous = performance.now();
@@ -102,22 +104,29 @@ export function createScene(container, sim, ui) {
     camera.aspect = width / height;
     camera.fov = width < 650 ? 49 : 44;
     camera.updateProjectionMatrix();
+    if (atPreset && currentView === 'workshop') {
+      const { endAt, endView } = pose(currentView);
+      if (travel) Object.assign(travel, { endAt, endView });
+      else {
+        controls.target.copy(endAt);
+        camera.position.copy(endView);
+        controls.update();
+      }
+    }
   }
 
   const observer = new ResizeObserver(resize);
   observer.observe(container);
   resize();
 
-  function focus(which) {
+  function pose(which) {
     const home = homes[which];
-    if (!home) return;
-    currentView = which;
-    container.dataset.view = which;
     const endAt = new T.Vector3().fromArray(home.at);
     const endView = new T.Vector3().fromArray(home.view);
-    if (which === 'workshop' && container.clientWidth < 590) {
-      endView.set(5.5, 5.35, 16.5);
-      endAt.y = 2.1;
+    if (which === 'workshop') {
+      const vertical = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+      const distance = Math.max(2.83 / vertical, 7.37 / (camera.aspect * vertical));
+      endView.sub(endAt).setLength(Math.min(19, distance)).add(endAt);
     }
     if (which === 'cutting') {
       const x = C.chuck + sim.tip.z * C.scale;
@@ -129,6 +138,20 @@ export function createScene(container, sim, ui) {
       endAt.x = x + .42;
       endView.x = endAt.x + 1.78;
     }
+    if (which === 'apron') {
+      const x = C.chuck + sim.position.z * C.scale;
+      endAt.x += x;
+      endView.x += x;
+    }
+    return { endAt, endView };
+  }
+
+  function focus(which) {
+    if (!homes[which]) return;
+    currentView = which;
+    atPreset = true;
+    container.dataset.view = which;
+    const { endAt, endView } = pose(which);
     travel = { from: camera.position.clone(), aim: controls.target.clone(), endAt, endView, start: performance.now() };
   }
 
@@ -138,7 +161,7 @@ export function createScene(container, sim, ui) {
   renderer.domElement.addEventListener('pointerdown', e => {
     if (e.isPrimary && e.button === 0) startPointer = { x: e.clientX, y: e.clientY, time: performance.now() };
   });
-  controls.addEventListener('start', () => { travel = null; });
+  controls.addEventListener('start', () => { travel = null; atPreset = false; });
   const pick = e => {
     const r = renderer.domElement.getBoundingClientRect();
     click.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
@@ -231,6 +254,7 @@ export function createScene(container, sim, ui) {
     }
     if (moveKeys.size) {
       travel = null;
+      atPreset = false;
       camera.getWorldDirection(direction);
       direction.y = 0; direction.normalize();
       right.crossVectors(direction, new T.Vector3(0, 1, 0)).normalize();
@@ -272,7 +296,6 @@ export function createScene(container, sim, ui) {
       moveKeys.clear();
     }
   });
-  if (container.clientWidth < 590) focus('workshop');
   return {
     focus,
     activeView: () => currentView,

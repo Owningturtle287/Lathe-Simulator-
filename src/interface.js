@@ -28,17 +28,17 @@ const options = (items, selected) => items.map(([value, label]) => '<option valu
 const groupTitle = (title, right = '') => '<div class="section-title"><h3>' + title + '</h3>' + right + '</div>';
 
 const axes = [
-  ['z', 'Carriage', 'Along the bed', '−Z', '+Z'],
-  ['x', 'Cross-slide', 'Physical radius travel', 'In', 'Out'],
-  ['c', 'Compound', 'Along the swivel angle', 'Back', 'Advance'],
-  ['q', 'Quill', 'Tailstock extension', 'Retract', 'Advance'],
-  ['t', 'Tailstock', 'Base position along bed', 'Left', 'Right'],
+  ['z', 'Carriage', 'Z', '−Z', '+Z'],
+  ['x', 'Cross-slide', 'X', 'In', 'Out'],
+  ['c', 'Compound', 'C', 'Back', 'Advance'],
+  ['q', 'Quill', 'Q', 'Retract', 'Advance'],
+  ['t', 'Tailstock', 'T', 'Left', 'Right'],
 ];
 
 export function layout() {
   return `
 <header class="mast">
-  <div class="identity"><div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div><div><span class="brand">M300 <b>Workshop</b></span><span class="identifier">HARRISON · LATHE 06</span></div></div>
+  <div class="identity"><img class="brand-mark" src="./icon-192.png" alt="" width="34" height="34"><div><span class="brand">M300 <b>Workshop</b></span><span class="identifier">HARRISON · LATHE 06</span></div></div>
   <nav class="destinations" aria-label="Workshop stations">
     ${button(icon('machine') + '<span>Machine</span>', 'machine', 'destination selected')}
     ${button(icon('part') + '<span>Parts table</span>', 'stock', 'destination')}
@@ -50,32 +50,53 @@ export function layout() {
 </header>
 <main class="workspace">
   <section id="viewport" class="viewport" aria-label="3D workshop">
-    <div class="scene-heading"><div class="scene-kicker"><span></span> MANUAL ENGINE LATHE</div><h1>Harrison M300</h1><p>Lathe 6 <i></i> WF0282</p></div>
+    <div class="scene-heading"><h1>Harrison M300</h1><p>Lathe 6 <i></i> WF0282</p></div>
     <div class="scene-status" id="scene-loading" role="status"><span></span> Setting up the workshop</div>
     <div class="view-strip" aria-label="Camera views">
       ${button(icon('orbit') + '<span>Workshop</span>', 'view:workshop', 'camera-button active')}
       ${button(icon('focus') + '<span>Cutting</span>', 'view:cutting', 'camera-button')}
+      ${button(icon('machine') + '<span>Gearbox</span>', 'view:gearbox', 'camera-button')}
+      ${button(icon('cross') + '<span>Apron</span>', 'view:apron', 'camera-button')}
       ${button(icon('back') + '<span>Rear</span>', 'view:rear', 'camera-button')}
     </div>
-    <aside class="floating-dro" id="float-dro" hidden aria-label="Remote readout"><button type="button" data-action="focus:dro"><span>NEWALL</span><strong>DP700</strong>${icon('focus', 14)}</button>
-      <div><span>X</span><output data-dro="x">0.0000</output></div><div><span>Z</span><output data-dro="z">0.0000</output></div><footer><span data-readout-mode>IN · DIA</span> <span data-readout-tool>TOOL 01</span></footer>
+    <aside class="floating-dro" id="float-dro" hidden aria-label="Remote readout">
+      ${button(icon('dro', 16) + '<span>Readout</span>' + icon('chevron', 14), 'remote-dro', 'dro-toggle', 'aria-expanded="false" aria-controls="remote-dro-body"')}
+      <div id="remote-dro-body" class="remote-dro-body" hidden>
+        <div class="remote-heading"><strong>Newall DP700</strong>${button(icon('focus', 14), 'focus:dro', 'small-icon', 'aria-label="Frame physical readout"')}</div>
+        <div class="readout-console">
+          <div><span>X</span><output data-dro="x">0.0000</output></div>
+          <div><span>Z</span><output data-dro="z">0.0000</output></div>
+          <footer><span data-readout-mode>IN · DIA</span><span data-readout-tool>TOOL 01</span></footer>
+        </div>
+      </div>
     </aside>
     ${button('<span class="hotspot-dot"></span><span>Parts table</span>', 'stock', 'hotspot', 'id="anchor-stock" hidden')}
     ${button('<span class="hotspot-dot"></span><span>Tool drawer</span>', 'tools', 'hotspot', 'id="anchor-tools" hidden')}
     <span id="scene-tooltip" class="tooltip" hidden></span>
-    <div class="scene-foot"><span class="interaction-hint">${icon('orbit', 15)} <span class="desktop-hint">Drag to orbit · Scroll to zoom · Right-drag to pan</span><span class="touch-hint">Drag to orbit · Pinch to zoom · Two fingers to pan</span></span><span class="scene-units">3D WORKSHOP</span></div>
+    <div class="scene-foot"><span class="interaction-hint">${icon('orbit', 15)} <span class="desktop-hint">Drag to orbit · Scroll to zoom · Right-drag to pan</span><span class="touch-hint">Drag to orbit · Pinch to zoom · Two fingers to pan</span></span></div>
   </section>
   <section class="control-dock" id="dock" aria-label="Machine controls">
-    <button type="button" class="mobile-handle" data-action="collapse" aria-expanded="true"><span></span><strong id="mobile-dock-title">Controls</strong>${icon('chevron', 15)}</button>
-    <div class="dock-heading"><div><p class="label" id="dock-kicker">OPERATOR PANEL</p><h2 id="dock-title">Controls</h2></div><button type="button" class="number-rpm" data-action="show-speed" aria-label="Show spindle speed controls"><output id="actual-rpm">000</output><span>RPM</span></button></div>
-    <div class="tabs" id="control-tabs" aria-label="Control panels">
-      ${button('Machine', 'tab:machine', 'tab active')}
-      ${button('Handwheels', 'tab:slides', 'tab')}
-      ${button('Setup', 'tab:setup', 'tab')}
+    <div class="dock-bar">
+      <h2 id="dock-title" hidden>Controls</h2>
+      <div class="tabs" id="control-tabs" aria-label="Control panels">
+        ${button('Machine', 'tab:machine', 'tab active')}
+        ${button('Handwheels', 'tab:slides', 'tab')}
+        ${button('Setup', 'tab:setup', 'tab')}
+      </div>
+      <div class="dock-tools">
+        <span class="current-tool" id="tool-status">OD turning tool</span>
+        ${button('<output id="actual-rpm">000</output><span>RPM</span>', 'show-speed', 'number-rpm', 'aria-label="Show spindle speed controls"')}
+        ${button('<i></i><span id="emergency-label">E-Stop</span>', 'emergency', 'emergency')}
+        ${button(icon('chevron', 19), 'collapse', 'dock-toggle', 'aria-expanded="true" aria-controls="dock-scroll" aria-label="Collapse controls" title="Collapse controls"')}
+      </div>
+    </div>
+    <div class="compact-picker">
+      <label for="compact-group">Section</label>
+      <select id="compact-group"></select>
     </div>
     <div class="dock-scroll" id="dock-scroll">
       <div data-panel="machine" class="panel">
-        <section class="control-section">
+        <section class="control-section" data-group="spindle">
           ${groupTitle('Spindle', '<span class="tag" id="spindle-status">STOPPED</span>')}
           <div class="segment spindle-control">
             ${button('Reverse', 'spin:-1')}
@@ -84,7 +105,7 @@ export function layout() {
           </div>
           <div class="inline-field"><label for="rpm-choice">Geared speed</label><select id="rpm-choice">${options(SPEEDS.flatMap((row, r) => row.map((rpm, c) => [r + ',' + c, rpm + ' rpm'])).sort((a, b) => parseInt(a[1], 10) - parseInt(b[1], 10)), '2,1')}</select></div>
         </section>
-        <section class="control-section">
+        <section class="control-section" data-group="power-feed">
           ${groupTitle('Power feed')}
           <div class="segment small">
             ${button('Carriage Z', 'feed-axis:z', 'active')}
@@ -96,7 +117,7 @@ export function layout() {
             ${button('Engage feed', 'feed', 'primary compact')}
           </div>
         </section>
-        <section class="control-section">
+        <section class="control-section" data-group="state">
           ${groupTitle('Machine state')}
           <div class="paired">
             ${button('<span>Guard</span><b id="guard-text">Closed</b>', 'guard', 'switch')}
@@ -107,35 +128,35 @@ export function layout() {
             ${button('<span>Brake</span><b>Stop</b>', 'brake', 'switch')}
           </div>
         </section>
-        <section class="control-section">
+        <section class="control-section" data-group="measure">
           ${groupTitle('Cutting load', '<output id="load-value">0%</output>')}
           <div class="meter"><i id="load-bar"></i></div>
           <div class="measure-row"><span>At the tool</span><output id="instant-measure">—</output></div>
         </section>
       </div>
       <div data-panel="slides" class="panel" hidden>
-        <section class="control-section">
+        <section class="control-section" data-group="jog">
           ${groupTitle('Manual travel', '<span class="tag">MM</span>')}
           <div class="inline-field"><label for="jog-rate">Jog rate</label><select id="jog-rate">${options([[2, 'Fine · 2 mm/s'], [14, 'Normal · 14 mm/s'], [65, 'Rapid · 65 mm/s']], 14)}</select></div>
           <div class="jog-axis-list">
             ${axes.map(([axis, title, summary, minus, plus]) => '<section class="axis-box"><div class="axis-heading"><div><strong>' + title + '</strong><small>' + summary + '</small></div><output data-axis-value="' + axis + '">0.00</output></div><div class="axis-actions">' + button(minus, 'jog:' + axis + ':-1', 'mini jog') + button(plus, 'jog:' + axis + ':1', 'mini jog') + button('Lock', 'lock:' + axis, 'mini lock') + '</div></section>').join('')}
           </div>
         </section>
-        <section class="control-section">
+        <section class="control-section" data-group="move">
           ${groupTitle('Move handwheel to')}
           <form id="move-form">
             <div class="fields split"><label>Axis<select id="move-axis">${options(axes.map(([axis, label]) => [axis, label]), 'z')}</select></label><label>Position (mm)<input id="move-value" type="number" step="0.01" required value="120" inputmode="decimal"></label></div>
             <button class="primary wide" type="submit">Move</button>
           </form>
         </section>
-        <section class="control-section">
+        <section class="control-section" data-group="compound">
           ${groupTitle('Compound angle')}
           <div class="inline-field"><label for="compound-angle">To spindle axis</label><input type="number" inputmode="decimal" min="-90" max="90" step=".5" id="compound-angle" value="30"></div>
           ${button('Frame tailstock', 'focus:tailstock', 'secondary wide')}
         </section>
       </div>
       <div data-panel="setup" class="panel" hidden>
-        <section class="control-section">
+        <section class="control-section" data-group="gears">
           ${groupTitle('Change gears')}
           <div class="inline-field"><label for="gear-set">Gear arrangement</label><select id="gear-set"><option value="F">F · fine</option><option value="G">G · coarse</option></select></div>
           <div class="fields selectors">
@@ -147,44 +168,43 @@ export function layout() {
           <div class="inline-field"><label for="thread-choice">Thread pitch</label><select id="thread-choice"></select></div>
           <div class="paired"><span class="mini indicator">Thread dial <output id="thread-dial">1</output></span>${button('Engage half nut', 'thread', 'primary compact')}</div>
         </section>
-        <section class="control-section">
+        <section class="control-section" data-group="dro-settings">
           ${groupTitle('Newall readout', button(icon('focus', 16), 'focus:dro', 'small-icon', 'aria-label="Frame readout"'))}
           <div class="readout-console"><div><span>X</span><output data-dro="x">0.0000</output>${button('Zero X', 'zero:x', 'mini')}</div><div><span>Z</span><output data-dro="z">0.0000</output>${button('Zero Z', 'zero:z', 'mini')}</div><footer><span data-readout-mode>IN · DIA</span><span data-readout-tool>TOOL 01</span></footer></div>
           <div class="fields selectors dro-choices"><label>Units<select id="dro-units"><option value="in">Inch</option><option value="mm">mm</option></select></label><label>X mode<select id="dro-x"><option value="dia">Diameter</option><option value="rad">Radius</option></select></label><label>Reference<select id="dro-ref"><option value="abs">ABS</option><option value="inc">INC</option></select></label></div>
           <div class="inline-field"><label for="dro-tool">Tool offset</label><input id="dro-tool" type="number" min="1" max="99" step="1" value="1" inputmode="numeric"></div>
         </section>
-        <section class="control-section">
+        <section class="control-section" data-group="configuration">
           ${groupTitle('Machine configuration')}
           <div class="inline-field"><label for="bed-length">Between centers</label><select id="bed-length"><option value="1000">40 in</option><option value="635">25 in</option></select></div>
           ${button('<span>Mains isolator</span><b id="power-text">On</b>', 'power', 'switch wide')}
         </section>
       </div>
       <div data-panel="stock" class="panel station" hidden>
-        <section class="control-section">
+        <section class="control-section" data-group="round">
           ${groupTitle('Round stock')}
           <form id="stock-form">
             <div class="fields"><label>Material<select id="stock-material">${options(Object.entries(MATERIALS).map(([id, mat]) => [id, mat.name]), 'aluminum')}</select></label></div>
             <div class="fields stock-dims"><label>Length<input id="stock-length" type="number" min="25" max="915" step="any" value="150" required inputmode="decimal"></label><label>Diameter<input id="stock-diameter" type="number" min="5" max="150" step="any" value="50" required inputmode="decimal"></label><label>Units<select id="stock-units"><option value="mm">mm</option><option value="in">in</option></select></label></div>
             <button type="submit" class="primary wide">Mount stock</button>
-            <p class="quiet">Stop the spindle before loading. Mounting clamps the jaws and closes the guard.</p>
           </form>
         </section>
-        <section class="control-section">
+        <section class="control-section" data-group="workpiece">
           ${groupTitle('Workpiece', '<span class="tag" id="work-material">6061 ALUMINUM</span>')}
           <div id="work-size" class="work-size">Ø 50.00 × 150.00 mm</div>
           <form id="store-form"><div class="fields"><label>Part name<input maxlength="48" id="part-name" placeholder="Turned part"></label></div><button class="secondary wide" type="submit">Unload to parts table</button></form>
         </section>
-        <section class="control-section">
+        <section class="control-section" data-group="finished">
           ${groupTitle('Finished parts', '<output id="part-count">0</output>')}
           <div id="part-list" class="parts-list"></div>
         </section>
       </div>
       <div data-panel="tools" class="panel station" hidden>
-        <section class="control-section">
+        <section class="control-section" data-group="cutters">
           ${groupTitle('Cutting tools')}
           <div class="tool-list">${Object.entries(TOOLS).map(([key, tool]) => button('<span class="tool-icon ' + tool.type + '" aria-hidden="true"></span><span>' + tool.name + '</span><b>' + tool.label + '</b>', 'tool:' + key, 'tool-item')).join('')}</div>
         </section>
-        <section class="control-section">
+        <section class="control-section" data-group="attachments">
           ${groupTitle('Attachments')}
           <div class="attach-list">
             ${[['center', 'Live center'], ['drill', 'Tailstock drill chuck'], ['empty', 'Empty quill'], ['steady', 'Steady rest'], ['three', 'Three-jaw chuck'], ['four', 'Four-jaw chuck']].map(([key, label]) => button(icon('cross', 16) + '<span>' + label + '</span>', 'attach:' + key, 'attachment')).join('')}
@@ -192,7 +212,6 @@ export function layout() {
         </section>
       </div>
     </div>
-    <div class="dock-foot"><span><i></i><span id="tool-status">OD turning tool</span></span>${button('<i></i><span id="emergency-label">E-Stop</span>', 'emergency', 'emergency')}</div>
   </section>
 </main>
 <div class="toast" id="toast" role="status" hidden></div>

@@ -5,40 +5,97 @@ import { M, batch, bolt, boltGrid, box, canvasTex, contact, cylinder, decal, gro
 export const C = { scale: .0032, chuck: -1.23, center: 2.84 };
 const front = .86;
 
+const dialMaterials = new Map();
+
+function graduatedBand(parent, radius, width, position, divisions, interval, step) {
+  const key = [divisions, interval, step].join('/');
+  if (!dialMaterials.has(key)) {
+    const map = canvasTex(1536, 112, (ctx, w, h) => {
+      const brushed = ctx.createLinearGradient(0, 0, 0, h);
+      for (const [at, color] of [[0, '#dce0dd'], [.25, '#f6f7f2'], [.88, '#c6cbc7'], [1, '#979e9b']]) brushed.addColorStop(at, color);
+      ctx.fillStyle = brushed;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#333b39';
+      ctx.font = '32px Arial';
+      ctx.textAlign = 'center';
+      for (let tick = 0; tick < divisions; tick++) {
+        const x = tick * w / divisions;
+        const major = tick % interval === 0;
+        ctx.fillRect(x, 2, major ? 2 : 1, major ? 46 : tick % (interval / 2) === 0 ? 34 : 22);
+        if (!major) continue;
+        const text = divisions === 8 ? String((tick + 4) % 8 + 1) : tick ? (tick / interval * step).toFixed(2).slice(1) : '0';
+        ctx.fillText(text, x, 88);
+        if (!tick) ctx.fillText(text, w, 88);
+      }
+    });
+    dialMaterials.set(key, [new T.MeshStandardMaterial({ map, metalness: .31, roughness: .28 }), M.chrome, M.chrome]);
+  }
+  cylinder(parent, radius, width, dialMaterials.get(key), 0, 0, position, 'z', radius, 64);
+}
+
+function turned(parent, profile, material, x = 0, y = 0, z = 0, segments = 56) {
+  const vertices = profile.map(([height, radius]) => new T.Vector2(radius, height));
+  const geometry = new T.LatheGeometry(vertices, segments).toNonIndexed();
+  geometry.rotateX(Math.PI / 2);
+  return mesh(parent, geometry, material, x, y, z);
+}
+
 function wheel(parent, x, y, z, radius, action, label, open = true, axis = 'z') {
   const root = target(group(parent, x, y, z), action, label);
   if (axis === 'x') root.rotation.y = Math.PI / 2;
+  const collar = radius * (open ? .50 : .74);
   const rotor = group(root);
-  cylinder(root, radius * .48, .082, M.chrome, 0, 0, -.053, 'z');
+  cylinder(root, collar * 1.025, .053, M.steel, 0, 0, -.067, 'z');
+  box(root, .003, .002, .034, M.black, 0, collar * 1.028, -.063, 0);
+  const divisions = action === 'x' ? 200 : 100;
+  graduatedBand(rotor, collar, open ? .028 : .044, -.036, divisions, 10, .01);
+  ring(rotor, collar * .981, .005, M.darkSteel, 0, 0, -.010);
   if (open) {
-    ring(rotor, radius * .88, radius * .11, M.black, 0, 0, 0);
+    ring(rotor, radius * .89, radius * .095, M.black, 0, 0, .026);
     for (let i = 0; i < 3; i++) {
       const angle = Math.PI * 2 * i / 3;
-      const arm = box(rotor, radius * .25, radius * .8, radius * .205, M.black, -Math.sin(angle) * radius * .49, Math.cos(angle) * radius * .49, 0, .02);
+      const arm = box(rotor, radius * .20, radius * .77, radius * .18, M.black, -Math.sin(angle) * radius * .52, Math.cos(angle) * radius * .52, .024, .017);
       arm.rotation.z = angle;
     }
+    cylinder(rotor, radius * .34, .084, M.black, 0, 0, .035, 'z');
   } else {
-    cylinder(rotor, radius, radius * .39, M.black, 0, 0, 0, 'z', radius * .88);
+    turned(rotor, [
+      [-.013, 0], [-.013, collar], [.020, collar], [.047, radius * .94], [.053, radius],
+      [.087, radius], [.098, radius * .94], [.093, radius * .51], [.092, radius * .41], [.098, radius * .39], [.098, 0],
+    ], M.black);
+    ring(rotor, radius * .956, .004, M.darkSteel, 0, 0, .091);
   }
-  cylinder(rotor, radius * .4, radius * .42, M.black, 0, 0, .047, 'z');
-  cylinder(rotor, radius * .117, radius * .56, M.darkSteel, 0, -radius * .78, .083, 'z', undefined, 16);
-  cylinder(rotor, radius * .17, radius * .73, M.black, 0, -radius * .78, .141 + radius * .22, 'z', undefined, 18);
+  const front = open ? .049 : .096;
+  const gripOffset = -radius * .79;
+  cylinder(rotor, radius * .13, .045, M.chrome, 0, gripOffset, front + .020, 'z', undefined, 20);
+  turned(rotor, [[0, 0], [0, .025], [.012, .031], [.102, .030], [.117, .024], [.121, 0]], M.black, 0, gripOffset, front + .038, 32);
   batch(rotor);
   return rotor;
 }
 
-function knob(parent, x, y, z, radius, action, label) {
+function knob(parent, x, y, z, radius, action, label, numbered = false) {
   const root = target(group(parent, x, y, z), action, label);
-  cylinder(root, radius * 1.025, .037, M.darkSteel, 0, 0, 0, 'z');
+  cylinder(root, radius * 1.04, .014, M.darkSteel, 0, 0, .011, 'z');
   const moving = group(root);
-  cylinder(moving, radius, .11, M.black, 0, 0, .062, 'z');
-  cylinder(moving, radius * .78, .017, M.rubber, 0, 0, .122, 'z');
-  for (let i = 0; i < 34; i++) {
-    const a = i * Math.PI / 17;
-    const rib = box(moving, .015, .081, .013, M.darkSteel, Math.sin(a) * radius, Math.cos(a) * radius, .073, .002);
-    rib.rotation.set(Math.PI / 2, 0, -a);
+  const r = radius;
+  const length = numbered ? .110 : .154;
+  turned(moving, [
+    [0, 0], [0, r * .91], [.024, r * .96], [.05, r * .96], [.055, r * .94],
+    [.064, r], [length - .018, r], [length - .006, r * .95], [length, r * .83], [length, 0],
+  ], M.black);
+  for (let i = 0; i < 54; i++) {
+    const angle = i * Math.PI / 27;
+    const rib = box(moving, .004, .003, length - .082, M.darkSteel, Math.sin(angle) * r, Math.cos(angle) * r, (.059 + length - .015) / 2, .001);
+    rib.rotation.z = -angle;
   }
-  cylinder(moving, radius * .165, .012, M.cream, 0, radius * .84, .123, 'z', undefined, 12);
+  ring(moving, r * .86, .0035, M.darkSteel, 0, 0, length - .001);
+  if (numbered) {
+    graduatedBand(moving, r * .964, .031, .039, 8, 1, 1);
+    cylinder(moving, .012, .004, M.steel, 0, 0, length + .003, 'z', undefined, 6);
+  } else {
+    const marker = cylinder(moving, r * .115, .004, M.cream, 0, r * .958, .035, 'y', undefined, 16);
+    marker.rotation.x = .18;
+  }
   batch(moving);
   return moving;
 }
@@ -124,30 +181,66 @@ function bedAssembly(scene) {
   return brake;
 }
 
-function drawGearPlate(c, w, h) {
-  c.fillStyle = '#171b1c'; c.fillRect(0, 0, w, h);
-  c.fillStyle = '#e8e8d9'; c.font = '700 34px Arial';
-  c.fillText('INCH THREADS', 37, 43); c.fillText('METRIC THREADS', 611, 43);
-  c.fillText('FEEDS   IN / REV', 37, 452); c.fillText('FEEDS   MM / REV', 611, 452);
-  c.lineWidth = 3; c.strokeStyle = '#ccc9b9';
-  for (const y of [57, 425, 469, h - 13]) { c.beginPath(); c.moveTo(16, y); c.lineTo(w - 16, y); c.stroke(); }
-  c.beginPath(); c.moveTo(w / 2, 4); c.lineTo(w / 2, h - 15); c.stroke();
-  const makeColumns = (options, x, y, max, width) => {
-    c.font = '600 25px monospace';
-    options.forEach((o, i) => {
-      const value = o.unit === 'in/rev' ? o.value.toFixed(4).slice(1).replace(/0+$/, '') : o.value;
-      c.fillText(String(value).padEnd(5) + ' ' + o.code, x + Math.floor(i / max) * width, y + i % max * 23);
+function drawGearPlate(ctx, w, h) {
+  const cream = '#eceae1';
+  ctx.fillStyle = '#202323'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = cream;
+  ctx.strokeStyle = cream;
+  ctx.lineWidth = 4;
+  for (const y of [12, 517, 984]) {
+    ctx.beginPath(); ctx.moveTo(16, y); ctx.lineTo(w - 16, y); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(w / 2, 19); ctx.lineTo(w / 2, 977); ctx.stroke();
+  const column = (entries, label, x, y, lineHeight, metric = false) => {
+    ctx.font = '700 32px Arial';
+    ctx.fillText(label, x + 17, y);
+    ctx.font = '600 23px Arial';
+    entries.forEach((entry, index) => {
+      const value = entry.mode === 'thread' ? entry.value : metric ? Number(entry.mm.toPrecision(2)) : entry.value;
+      const row = y + 29 + index * lineHeight;
+      ctx.fillText(String(value).replace(/^0\./, '.'), x, row);
+      ctx.fillText(entry.code, x + 81, row);
     });
   };
-  for (const [i, unit] of ['TPI', 'mm pitch'].entries()) {
-    const entries = ['F', 'G'].flatMap(range => GEARBOX[range].filter(o => o.unit === unit));
-    makeColumns(entries, 26 + i * 595, 87, 14, 190);
+  for (const [index, unit] of ['TPI', 'mm pitch'].entries()) {
+    const left = 28 + index * w / 2;
+    ctx.font = '700 39px Arial';
+    ctx.fillText(index ? 'THREAD   mm' : 'THREAD   ins', left + 196, 66);
+    const fine = GEARBOX.F.filter(option => option.unit === unit);
+    const coarse = GEARBOX.G.filter(option => option.unit === unit);
+    column(fine.slice(0, 15), 'F', left, 108, 25);
+    column(fine.slice(15), 'F', left + 244, 108, 25);
+    column(coarse, 'G', left + 488, 108, 25);
+    ctx.font = '700 39px Arial';
+    ctx.fillText(index ? 'FEED   mm / rev' : 'FEED   ins / rev', left + 174, 578);
+    const feed = range => GEARBOX[range].filter(option => option.mode === 'feed');
+    column(feed('F'), 'F', left + 44, 622, 24, index !== 0);
+    column(feed('G'), 'G', left + 390, 622, 24, index !== 0);
   }
-  for (const [i, range] of ['F', 'G'].entries()) {
-    const entries = GEARBOX[range].filter(o => o.mode === 'feed');
-    makeColumns(entries, 30 + i * 280, 501, 14, 260);
-    makeColumns(entries.map(o => ({ ...o, value: Number(o.mm.toPrecision(2)), unit: 'mm' })), 618 + i * 280, 501, 14, 260);
-  }
+}
+
+function gearLayout(parent, x, y, z) {
+  const map = canvasTex(256, 1024, (ctx, w, h) => {
+    ctx.fillStyle = '#1b2020'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = ctx.strokeStyle = '#e9e8de';
+    ctx.font = '700 34px Arial';
+    ctx.textAlign = 'center';
+    for (const [index, gears] of [['40', '44', '88'], ['40', '88', '44']].entries()) {
+      const top = 85 + index * 377;
+      ctx.fillText(index ? 'G' : 'F', 97, top);
+      ctx.lineWidth = 4;
+      for (const [i, value] of gears.entries()) {
+        const cx = 76 + i * 38;
+        const cy = top + 65 + i * 62;
+        ctx.beginPath(); ctx.arc(cx, cy, i === 1 ? 49 : 37, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillText(value, cx, cy + 12);
+      }
+      ctx.fillText('95', 200, top + 139);
+    }
+    ctx.fillText('4 TPI', w / 2, 879);
+    ctx.fillRect(35, 911, w - 70, 7);
+  });
+  decal(parent, .159, 1.155, map, x, y, z);
 }
 
 function speedPlate(c, w, h) {
@@ -169,9 +262,10 @@ function buildHeadstock(scene) {
   const body = group(scene);
   box(body, 1.53, 1.379, 1.26, M.enamel, -2.44, 2.546, -.001, .058);
   box(body, 1.57, .162, 1.299, M.enamel, -2.44, 3.30, .017, .046);
-  box(body, 1.32, 1.042, .063, M.black, -2.389, 2.546, .669, .018);
-  box(body, .164, 1.13, .049, M.black, -3.12, 2.534, .668, .012);
-  box(body, 1.29, .244, .065, M.black, -2.389, 1.902, .669, .017);
+  const plateFace = .704;
+  box(body, 1.29, .890, .078, M.black, -2.414, 2.794, plateFace - .039, .009);
+  box(body, .164, 1.16, .045, M.black, -3.155, 2.595, plateFace - .023, .007);
+  box(body, 1.29, .445, .078, M.black, -2.414, 2.119, plateFace - .039, .009);
   box(body, .039, .941, .95, M.darkEnamel, -3.232, 2.634, .016, .019);
   cylinder(body, .172, .046, M.darkSteel, -3.253, C.center, .008, 'x');
   ring(body, .128, .023, M.steel, -3.296, C.center, .008, 'x');
@@ -179,8 +273,12 @@ function buildHeadstock(scene) {
   box(body, .128, .041, 1.044, M.rubber, -2.581, 3.384, -.005, .014);
   box(body, .974, .04, .55, M.rubber, -2.444, 3.399, -.16, .024);
   for (let i = 0; i < 25; i++) box(body, .945, .013, .014, M.black, -2.444, 3.425, -.403 + i * .019, .002);
-  boltGrid(body, -2.387, 2.547, .71, 1.22, .982, .018);
-  boltGrid(body, -2.387, 1.91, .707, 1.18, .189, .015);
+  boltGrid(body, -2.414, 2.794, plateFace + .004, 1.22, .82, .014);
+  boltGrid(body, -2.414, 2.119, plateFace + .004, 1.22, .396, .014);
+  box(body, 1.18, .006, .008, M.cream, -2.414, 3.202, plateFace + .005, .001);
+  box(body, 1.18, .004, .008, M.cream, -2.414, 2.378, plateFace + .005, .001);
+  ring(body, .043, .007, M.steel, -2.207, 2.045, plateFace + .011);
+  cylinder(body, .038, .012, M.gold, -2.207, 2.045, plateFace + .009, 'z');
   for (const y of [2.23, 3.035]) bolt(body, -3.24, y, .39, 'x', .019);
 
   // Rear motor, terminal cover, fan grille and conduit shown in the reference photos.
@@ -205,33 +303,50 @@ function buildHeadstock(scene) {
   box(body, .19, .17, .053, M.yellow, -3.107, 1.43, .833, .018);
   batch(body);
 
-  decal(scene, 1.066, .624, canvasTex(1200, 821, drawGearPlate), -2.245, 2.525, .711);
-  decal(scene, 1.361, .254, canvasTex(768, 229, speedPlate), -2.409, 3.395, .434, -Math.PI / 2);
-  treadLabel(scene, 'F   40 / 44 / 95 / 88', .456, .1, -3.246, 2.281, .019, 0).rotation.y = -Math.PI / 2;
-  treadLabel(scene, 'A B C      R S T      W X Y', 1.191, .105, -2.392, 2.02, .712);
+  gearLayout(scene, -3.155, 2.595, plateFace + .003);
+  decal(scene, .839, .517, canvasTex(1536, 1000, drawGearPlate), -2.239, 2.661, plateFace + .006);
+  decal(scene, 1.361, .254, canvasTex(768, 229, speedPlate), -2.409, 3.387, .434, -Math.PI / 2);
+  for (const [x, label] of [[-2.852, 'A   B   C'], [-2.414, 'R   S   T'], [-1.981, 'W   X   Y']])
+    textDecal(scene, label, .302, .046, x, 2.303, plateFace + .008, { size: .66 });
+  textDecal(scene, '▼', .032, .032, -2.81, 2.089, plateFace + .008, { size: .82 });
+  textDecal(scene, '←     →', .241, .043, -2.843, 2.663, plateFace + .008, { size: .76 });
+  textDecal(scene, 'OIL', .058, .019, -2.207, 2.045, plateFace + .017, { color: '#171b1c', size: .61 });
   treadLabel(scene, 'LATHE 6', .39, .165, -3.257, 2.46, .259).rotation.y = -Math.PI / 2;
   textDecal(scene, 'HARRISON M300   WF0282', .345, .157, -2.52, 1.413, -.753, { ry: Math.PI, size: .14, bg: '#172128' });
 
-  const speedA = knob(scene, -2.815, 2.999, .713, .127, 'speed', 'Spindle speed range');
-  const speedB = knob(scene, -2.005, 2.999, .713, .127, 'speed', 'Spindle speed selector');
-  const feedDir = knob(scene, -2.927, 2.402, .713, .117, 'gearbox', 'Feed direction selector');
-  const selectorA = knob(scene, -2.806, 1.956, .713, .106, 'gearbox', 'Gearbox A / B / C');
-  const selectorR = knob(scene, -2.401, 1.956, .713, .106, 'gearbox', 'Gearbox R / S / T');
-  const selectorW = knob(scene, -1.990, 1.956, .713, .106, 'gearbox', 'Gearbox W / X / Y');
-  const selectorN = knob(scene, -2.784, 1.743, .713, .09, 'gearbox', 'Gearbox numbered dial');
+  const speedA = knob(scene, -2.844, 3.047, plateFace + .012, .116, 'speed', 'Spindle speed range');
+  const speedB = knob(scene, -2.051, 3.047, plateFace + .012, .116, 'speed', 'Spindle speed selector');
+  const feedDir = knob(scene, -2.844, 2.518, plateFace + .012, .092, 'gearbox', 'Feed direction selector');
+  const selectorA = knob(scene, -2.852, 2.199, plateFace + .012, .083, 'gearbox', 'Gearbox A / B / C');
+  const selectorR = knob(scene, -2.414, 2.199, plateFace + .012, .083, 'gearbox', 'Gearbox R / S / T');
+  const selectorW = knob(scene, -1.981, 2.199, plateFace + .012, .083, 'gearbox', 'Gearbox W / X / Y');
+  const selectorN = knob(scene, -2.81, 2.005, plateFace + .012, .065, 'gearbox', 'Gearbox numbered dial', true);
   const iso = knob(scene, -3.104, 1.433, .87, .061, 'power', 'Mains isolator');
-  cylinder(iso, .041, .056, M.red, 0, .02, .142, 'z');
-  const panel = group(scene, -2.383, 1.957, 1.053);
-  const panelPlate = box(panel, 1.342, .157, .046, M.black, 0, 0, 0, .011);
-  panelPlate.rotation.x = -.24;
-  cylinder(panel, .039, .027, M.blue, -.525, .005, .048, 'z');
-  const coolant = target(group(panel, -.251, .001, .04), 'coolant', 'Coolant switch');
-  cylinder(coolant, .046, .029, M.darkSteel, 0, 0, 0, 'z');
-  box(coolant, .023, .077, .036, M.rubber, 0, 0, .027, .007);
-  for (const x of [.015, .231]) cylinder(panel, .041, .022, M.rubber, x, .003, .04, 'z', undefined, 20);
-  const emergency = target(group(panel, .515, 0, .046), 'emergency', 'Emergency stop');
-  cylinder(emergency, .070, .026, M.yellow, 0, 0, .001, 'z');
-  const mushroom = cylinder(emergency, .055, .045, M.red, 0, 0, .037, 'z');
+  cylinder(iso, .041, .056, M.red, 0, .02, .166, 'z');
+
+  const panel = group(scene, -2.395, 1.986, 1.044);
+  // The complete switch assembly follows the horizontal tray lip.
+  panel.rotation.x = -Math.PI / 2;
+  box(panel, 1.292, .164, .015, M.black, 0, 0, 0, .006);
+  for (const x of [-.618, .618]) for (const y of [-.062, .062])
+    cylinder(panel, .009, .007, M.darkSteel, x, y, .010, 'z', undefined, 12);
+  ring(panel, .034, .006, M.darkSteel, -.503, -.011, .013);
+  cylinder(panel, .029, .016, M.blue, -.503, -.011, .017, 'z');
+  const coolant = target(group(panel, -.265, -.012, .012), 'coolant', 'Coolant switch');
+  cylinder(coolant, .033, .019, M.darkSteel, 0, 0, .005, 'z');
+  box(coolant, .020, .056, .026, M.rubber, 0, 0, .021, .005);
+  box(coolant, .004, .022, .003, M.cream, 0, .012, .035, 0);
+  textDecal(panel, 'O   ▾   I', .113, .025, -.264, .053, .012, { size: .73 });
+  textDecal(panel, '↔', .070, .030, -.012, .051, .012, { size: .81 });
+  for (const x of [-.012, .221]) {
+    cylinder(panel, .029, .010, M.darkSteel, x, -.011, .010, 'z', undefined, 20);
+    cylinder(panel, .025, .013, M.rubber, x, -.011, .015, 'z', undefined, 20);
+  }
+  const emergency = target(group(panel, .489, -.009, .014), 'emergency', 'Emergency stop');
+  cylinder(emergency, .061, .011, M.yellow, 0, 0, .005, 'z');
+  cylinder(emergency, .030, .027, M.red, 0, 0, .021, 'z');
+  const mushroom = cylinder(emergency, .049, .028, M.red, 0, 0, .050, 'z', .042);
+
   return { speedA, speedB, feedDir, selectorA, selectorR, selectorW, selectorN, iso, coolant, mushroom };
 }
 
@@ -366,6 +481,60 @@ function makeReadout(scene) {
   return { screen, face, update };
 }
 
+function apronLever(parent, x, y, action, label, end, style) {
+  const pivot = target(group(parent, x, y, .911), action, label);
+  const swing = group(pivot);
+  const radius = style === 'feed' ? .092 : .061;
+  cylinder(pivot, radius, .022, M.black, 0, 0, .012, 'z');
+  if (style === 'feed') {
+    for (const [bx, by] of [[-.061, .028], [.054, .044], [.012, -.063]])
+      cylinder(pivot, .009, .005, M.darkSteel, bx, by, .026, 'z', undefined, 12);
+  }
+  turned(swing, [[.021, 0], [.021, radius * .58], [.037, radius * .57], [.065, radius * .39], [.07, 0]], M.darkSteel);
+  const position = new T.Vector3(...end);
+  const shaft = position.clone().sub(new T.Vector3(0, 0, .054));
+  line(swing, [[0, 0, .054], ...[.42, .83].map(f => shaft.clone().multiplyScalar(f).add(new T.Vector3(0, 0, .054)).toArray()), end], .017, M.darkSteel);
+  if (style === 'feed') {
+    const grip = mesh(swing, new T.SphereGeometry(.037, 21, 14).toNonIndexed(), M.black, ...end);
+    grip.scale.set(1, 1.57, 1);
+    grip.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), shaft.normalize());
+  } else if (style === 'thread') {
+    const grip = turned(swing, [[-.028, 0], [-.028, .025], [-.018, .031], [.045, .031], [.055, .025], [.055, 0]], M.black, ...end, 32);
+    grip.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), shaft.normalize());
+  } else {
+    mesh(swing, new T.SphereGeometry(.059, 24, 16).toNonIndexed(), M.red, ...end);
+  }
+  batch(swing);
+  return swing;
+}
+
+function apronMarks(parent) {
+  const texture = canvasTex(768, 320, (ctx, w, h) => {
+    ctx.strokeStyle = ctx.fillStyle = '#e0e4db';
+    ctx.lineWidth = 5;
+    ctx.lineJoin = 'round';
+    for (const [x, y] of [[407, 49], [414, 245]]) {
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let i = 0; i < 8; i++) ctx.lineTo(x + (i + 1) * 10, y + (i % 2 ? 8 : -8));
+      ctx.stroke();
+      ctx.font = '29px Arial';
+      ctx.fillText(y < 100 ? '↕' : '↔', x + 94, y + 10);
+    }
+    for (const [y, closed] of [[102, true], [184, false]]) {
+      const x = 640;
+      ctx.strokeRect(x - 37, y - 12, 25, 24);
+      ctx.strokeRect(x + 30, y - 12, 25, 24);
+      ctx.beginPath(); ctx.moveTo(x - 12, y);
+      for (let i = 0; i < 10; i++) ctx.lineTo(x - 12 + (i + 1) * 4.25, y + (i % 2 ? -8 : 8));
+      ctx.stroke();
+      const offset = closed ? 17 : 27;
+      ctx.strokeRect(x - 12, y - offset, 42, 10);
+      ctx.strokeRect(x - 12, y + offset - 10, 42, 10);
+    }
+  });
+  decal(parent, .724, .360, texture, .105, 2.152, .905);
+}
+
 function buildCarriage(scene) {
   const carriage = group(scene, C.chuck, 0, 0);
   const cast = group(carriage);
@@ -373,6 +542,10 @@ function buildCarriage(scene) {
   box(cast, .849, .159, .172, M.steel, .102, 2.407, .622, .017);
   box(cast, .775, .441, .236, M.black, .102, 2.157, .751, .033);
   box(cast, .739, .389, .043, M.black, .102, 2.15, .88, .014);
+  box(cast, .196, .128, .258, M.darkSteel, .132, 2.433, .843, .021);
+  cylinder(cast, .092, .15, M.steel, .132, 2.433, .997, 'z');
+  cylinder(cast, .092, .159, M.darkSteel, -.137, 2.096, .991, 'z');
+  cylinder(cast, .071, .159, M.steel, -.137, 2.096, 1.073, 'z');
   for (const [x, z] of [[-.286, .639], [.49, .639], [-.29, -.48], [.48, -.48]]) {
     bolt(cast, x, 2.489, z, 'y', .019);
     box(cast, .075, .115, .21, M.darkSteel, x, 2.353, z, .014);
@@ -382,7 +555,8 @@ function buildCarriage(scene) {
   line(cast, [[.57, 2.52, -.68], [.7, 2.52, -.75], [1.03, 2.48, -.834], [1.69, 2.32, -.88]], .013, M.steel);
   batch(cast);
 
-  const carriageWheel = wheel(carriage, -.132, 2.087, .941, .184, 'z', 'Carriage handwheel');
+  apronMarks(carriage);
+  const carriageWheel = wheel(carriage, -.137, 2.096, 1.182, .197, 'z', 'Carriage handwheel');
   const cross = group(carriage);
   const crossCast = group(cross);
   box(crossCast, .595, .106, .804, M.steel, .145, 2.516, .202, .014);
@@ -391,7 +565,7 @@ function buildCarriage(scene) {
   box(crossCast, .066, .038, .704, M.darkSteel, .38, 2.585, .202, .009);
   for (const [x, z] of [[.358, -.136], [.355, .43], [-.111, .48], [-.11, -.13]]) bolt(crossCast, x, 2.6, z, 'y', .013);
   batch(crossCast);
-  const crossWheel = wheel(carriage, .135, 2.398, .782, .135, 'x', 'Cross-slide handwheel', false);
+  const crossWheel = wheel(carriage, .132, 2.433, 1.148, .151, 'x', 'Cross-slide handwheel', false);
   const swivel = group(cross, .196, 2.62, .244);
   cylinder(swivel, .237, .049, M.darkSteel, 0, 0, 0, 'y');
   cylinder(swivel, .218, .028, M.chrome, 0, .033, 0, 'y');
@@ -402,7 +576,9 @@ function buildCarriage(scene) {
   box(compound, .635, .023, .248, M.chrome, .07, .169, 0, .006);
   box(compound, .078, .084, .243, M.darkSteel, .407, .096, 0, .012);
   for (const x of [-.19, -.08, .07, .21, .34]) bolt(compound, x, .1, .127, 'z', .012);
-  const compoundWheel = wheel(compound, .499, .095, 0, .119, 'c', 'Compound handwheel', false, 'x');
+  cylinder(compound, .085, .11, M.darkSteel, .462, .096, 0, 'x');
+  cylinder(compound, .077, .051, M.steel, .522, .096, 0, 'x');
+  const compoundWheel = wheel(compound, .614, .096, 0, .117, 'c', 'Compound handwheel', false, 'x');
   const toolRoot = group(carriage);
   const post = target(group(toolRoot, .19, 2.727, .214), 'tools', 'Dorian wedge-lock toolpost');
   box(post, .268, .216, .234, M.steel, 0, 0, 0, .015);
@@ -432,11 +608,15 @@ function buildCarriage(scene) {
     batch(item);
     toolMeshes[key] = item;
   }
-  const feed = lever(carriage, .23, 2.113, .914, .145, -.10, -.113, M.black, 'feed', 'Power feed lever');
-  const half = lever(carriage, .432, 2.107, .914, .158, .125, -.084, M.black, 'thread', 'Half-nut lever');
-  const spindle = lever(carriage, .553, 2.071, .716, .119, .241, .084, M.red, 'spindle', 'Spindle control lever');
-  const dial = target(group(carriage, .549, 2.16, .868), 'thread', 'Threading dial');
-  box(dial, .115, .23, .055, M.black, 0, .034, 0, .008);
+  const feed = apronLever(carriage, .160, 2.122, 'feed', 'Power feed lever', [-.052, -.126, .209], 'feed');
+  const half = apronLever(carriage, .394, 2.109, 'thread', 'Half-nut lever', [.116, -.092, .241], 'thread');
+  const spindle = apronLever(carriage, .555, 2.048, 'spindle', 'Spindle control lever', [.245, .096, .218], 'spindle');
+  const feedAxis = target(group(carriage, .317, 2.045, .906), 'feed-axis-switch', 'Feed axis selector');
+  cylinder(feedAxis, .023, .057, M.steel, 0, 0, .034, 'z', undefined, 22);
+  cylinder(feedAxis, .032, .028, M.black, 0, 0, .064, 'z', .026, 24);
+  const dial = target(group(carriage, .544, 2.156, .886), 'thread', 'Threading dial');
+  box(dial, .114, .228, .071, M.black, 0, .047, 0, .008);
+  textDecal(dial, 'INS', .089, .025, 0, .113, .039, { size: .59 });
   const dialFace = group(dial);
   cylinder(dialFace, .058, .023, M.chrome, 0, 0, .04, 'z');
   bolt(dialFace, 0, 0, .056, 'z', .011);
@@ -445,7 +625,7 @@ function buildCarriage(scene) {
     for (let i = 0; i < 8; i++) c.fillText(String(i + 1), w / 2 + Math.sin(i * Math.PI / 4) * 90, h / 2 - Math.cos(i * Math.PI / 4) * 90);
   });
   decal(dialFace, .122, .122, dialTexture, 0, 0, .054);
-  return { carriage, carriageWheel, cross, crossWheel, swivel, compound, compoundWheel, toolRoot, toolMeshes, feed, half, spindle, dialFace };
+  return { carriage, carriageWheel, cross, crossWheel, swivel, compound, compoundWheel, toolRoot, toolMeshes, feed, half, spindle, feedAxis, dialFace };
 }
 
 function buildTailstock(scene) {
@@ -541,19 +721,20 @@ export function buildLathe(scene) {
     head.selectorN.rotation.z = lerp(head.selectorN.rotation.z, -Math.PI / 4 * (Number(sim.selectors[2]) - 1), smooth);
     head.iso.rotation.z = lerp(head.iso.rotation.z, sim.power ? -.4 : .45, smooth);
     head.coolant.rotation.z = lerp(head.coolant.rotation.z, sim.coolant ? -.65 : .42, smooth);
-    head.mushroom.position.z = lerp(head.mushroom.position.z, sim.emergency ? .015 : .037, smooth);
+    head.mushroom.position.z = lerp(head.mushroom.position.z, sim.emergency ? .028 : .050, smooth);
     carriage.carriage.position.x = C.chuck + sim.position.z * C.scale;
     carriage.carriageWheel.rotation.z = -sim.position.z * .073;
     carriage.cross.position.z = sim.position.x * C.scale;
-    carriage.crossWheel.rotation.z = -sim.position.x * .182;
+    carriage.crossWheel.rotation.z = -sim.position.x * 2 * Math.PI / 2.54;
     carriage.swivel.rotation.y = -sim.compound * Math.PI / 180;
     carriage.compound.position.x = -sim.position.c * C.scale;
-    carriage.compoundWheel.rotation.z = -sim.position.c * .19;
+    carriage.compoundWheel.rotation.z = -sim.position.c * 2 * Math.PI / 2.54;
     carriage.toolRoot.position.x = (sim.tip.z - sim.position.z) * C.scale;
     carriage.toolRoot.position.z = sim.tip.x * C.scale;
     for (const [key, obj] of Object.entries(carriage.toolMeshes)) obj.visible = key === sim.tool;
-    carriage.feed.rotation.x = lerp(carriage.feed.rotation.x, sim.feed ? .27 : -.05, smooth);
-    carriage.half.rotation.z = lerp(carriage.half.rotation.z, sim.halfNut ? -.41 : .04, smooth);
+    carriage.feed.rotation.z = lerp(carriage.feed.rotation.z, sim.feed ? -.46 : .07, smooth);
+    carriage.feedAxis.position.z = lerp(carriage.feedAxis.position.z, sim.feedAxis === 'x' ? .936 : .906, smooth);
+    carriage.half.rotation.z = lerp(carriage.half.rotation.z, sim.halfNut ? -.36 : .04, smooth);
     carriage.spindle.rotation.z = lerp(carriage.spindle.rotation.z, sim.command * -.38, smooth);
     carriage.dialFace.rotation.z = sim.dialPosition * Math.PI / 4;
     tail.unit.position.x = C.chuck + sim.position.t * C.scale + .822;

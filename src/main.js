@@ -16,7 +16,6 @@ const txt = (id, value) => {
   const item = el(id);
   if (item.textContent !== value) item.textContent = value;
 };
-const isPhone = () => matchMedia('(max-width: 760px)').matches;
 let scene;
 let station = 'machine';
 let tab = 'machine';
@@ -24,8 +23,6 @@ let currentPartList = '';
 let gearboxSignature = '';
 let toastTimer;
 let lastTick = 0;
-let floatPinned = false;
-let latestAnchors;
 let selectedMessage = '';
 let gesture = null;
 let audio;
@@ -37,6 +34,9 @@ let muted = false;
 const settingsKey = 'm300-workshop-v1';
 const dock = el('dock');
 const floating = el('float-dro');
+const readout = el('remote-dro-body');
+const compact = el('compact-group');
+const selectedGroups = new Map();
 const stockTag = el('anchor-stock');
 const toolsTag = el('anchor-tools');
 const chosen = new Map(all('button[data-action]').map(button => [button.dataset.action, button]));
@@ -86,7 +86,30 @@ function active(name, value) {
 
 function setDockCollapsed(collapsed) {
   dock.classList.toggle('collapsed', collapsed);
-  chosen.get('collapse').setAttribute('aria-expanded', String(!collapsed));
+  const toggle = chosen.get('collapse');
+  const text = collapsed ? 'Expand controls' : 'Collapse controls';
+  toggle.setAttribute('aria-expanded', String(!collapsed));
+  toggle.setAttribute('aria-label', text);
+  toggle.title = text;
+}
+
+function selectGroup(key) {
+  const name = station === 'machine' ? tab : station;
+  const groups = panels.find(panel => panel.dataset.panel === name).children;
+  const selected = key || selectedGroups.get(name) || groups[0].dataset.group;
+  selectedGroups.set(name, selected);
+  compact.replaceChildren(...Array.from(groups, group => {
+    const value = group.dataset.group;
+    const active = value === selected;
+    group.classList.toggle('selected-group', active);
+    return new Option(group.querySelector('h3').textContent, value, false, active);
+  }));
+  el('dock-scroll').scrollTop = 0;
+}
+
+function setRemoteReadout(open) {
+  readout.hidden = !open;
+  chosen.get('remote-dro').setAttribute('aria-expanded', String(open));
 }
 
 function selectStation(next, camera = true) {
@@ -98,14 +121,13 @@ function selectStation(next, camera = true) {
   }
   const title = { machine: 'Controls', stock: 'Parts table', tools: 'Tool drawer' }[next];
   txt('dock-title', title);
-  txt('mobile-dock-title', title);
-  txt('dock-kicker', next === 'machine' ? 'OPERATOR PANEL' : 'WORKSHOP STATION');
+  el('dock-title').hidden = next === 'machine';
   el('control-tabs').hidden = next !== 'machine';
   panels.forEach(panel => { panel.hidden = panel.dataset.panel !== (next === 'machine' ? tab : next); });
-  el('dock-scroll').scrollTop = 0;
+  selectGroup();
   scene?.drawer(next === 'tools');
   if (camera) selectView(next === 'machine' ? 'workshop' : next);
-  if (isPhone()) setDockCollapsed(false);
+  setDockCollapsed(false);
 }
 
 function selectTab(next) {
@@ -244,12 +266,15 @@ function update(now, force = false) {
 }
 
 function updateAnchors(data) {
-  latestAnchors = data;
-  floating.hidden = !floatPinned && data.visible;
+  if (data.visible && !readout.hidden) setRemoteReadout(false);
+  floating.hidden = data.visible;
   const mode = scene?.activeView();
   for (const [item, point] of [[stockTag, data.stock], [toolsTag, data.tools]]) {
     item.hidden = mode !== 'workshop' || !point.cell;
-    if (!item.hidden) item.style.transform = 'translate3d(' + Math.round(point.x) + 'px,' + Math.round(point.y) + 'px,0) translate(-50%,-50%)';
+    if (!item.hidden) {
+      item.style.setProperty('--anchor-x', Math.round(point.x) + 'px');
+      item.style.setProperty('--anchor-y', Math.round(point.y) + 'px');
+    }
   }
 }
 
@@ -339,20 +364,26 @@ function exportPart(id) {
 function doAction(action) {
   const [type, a, b] = action.split(':');
   if (['machine', 'stock', 'tools'].includes(type)) return selectStation(type);
-  if (type === 'view' || type === 'focus') return selectView(a);
+  if (type === 'view' || type === 'focus') {
+    setRemoteReadout(false);
+    return selectView(a);
+  }
+  if (type === 'remote-dro') return setRemoteReadout(readout.hidden);
   if (type === 'tab') return selectTab(a);
   if (type === 'collapse') return setDockCollapsed(!dock.classList.contains('collapsed'));
   if (type === 'help') return el('guide').showModal();
   if (type === 'close-help') return el('guide').close();
-  if (type === 'show-speed' || type === 'speed' || type === 'spindle') return selectTab('machine');
+  if (type === 'show-speed' || type === 'speed' || type === 'spindle') {
+    selectTab('machine');
+    return selectGroup('spindle');
+  }
   if (type === 'gearbox' || type === 'dro') {
-    if (type === 'dro') floatPinned = !floatPinned;
-    if (latestAnchors) updateAnchors(latestAnchors);
-    return selectTab('setup');
+    selectTab('setup');
+    return selectGroup(type === 'dro' ? 'dro-settings' : 'gears');
   }
   if (['x', 'z', 'c', 'q', 'tailstock'].includes(type)) {
     selectTab('slides');
-    all('.axis-box')[['z', 'x', 'c', 'q', 'tailstock'].indexOf(type)].scrollIntoView({ block: 'nearest' });
+    selectGroup('jog');
     return;
   }
   if (type === 'tlock' || type === 'qlock') return result(sim.setLocked(type[0], type[0] === 't' ? !sim.tailLocked : !sim.quillLocked));
@@ -390,9 +421,10 @@ function doAction(action) {
     sim.coolant = !sim.coolant;
     return result(true);
   }
-  if (type === 'feed-axis' || type === 'feed-direction') {
+  if (type === 'feed-axis' || type === 'feed-axis-switch' || type === 'feed-direction') {
     if (sim.feed || sim.halfNut || sim.threadArmed) return result(sim.say('Disengage feed or threading before changing direction or axis.'));
     if (type === 'feed-axis') sim.feedAxis = a;
+    else if (type === 'feed-axis-switch') sim.feedAxis = sim.feedAxis === 'z' ? 'x' : 'z';
     else sim.feedDirection *= -1;
     return result(true);
   }
@@ -417,6 +449,7 @@ root.addEventListener('click', e => {
 });
 
 root.addEventListener('pointerdown', e => {
+  if (!readout.hidden && !floating.contains(e.target)) setRemoteReadout(false);
   const btn = e.target.closest('.jog');
   if (!btn || e.button !== 0 || gesture) return;
   const [, axis, direction] = btn.dataset.action.split(':');
@@ -440,6 +473,11 @@ for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 }
 
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !readout.hidden) {
+    setRemoteReadout(false);
+    chosen.get('remote-dro').focus();
+    return;
+  }
   if (e.target.matches?.('input,textarea,select,button') || el('guide').open || e.metaKey || e.ctrlKey || e.altKey) return;
   const key = e.key.toLowerCase();
   const item = { arrowleft: ['z', -1], arrowright: ['z', 1], arrowup: ['x', -1], arrowdown: ['x', 1] }[key];
@@ -459,6 +497,7 @@ window.addEventListener('blur', () => {
   for (const key of ['w', 'a', 's', 'd']) scene?.movement(key, false);
 });
 
+compact.addEventListener('change', e => selectGroup(e.target.value));
 el('rpm-choice').addEventListener('change', e => result(sim.setSpeed(...e.target.value.split(',').map(Number))));
 for (const [id, mode] of [['feed-choice', 'feed'], ['thread-choice', 'thread']]) {
   el(id).addEventListener('change', e => {
@@ -541,6 +580,7 @@ el('stock-form').addEventListener('submit', e => {
   sim.setGuard(done || previous.guard);
   if (result(done, MATERIALS[setup.material].name + ' mounted.')) {
     selectTab('slides');
+    selectGroup('jog');
     selectView('cutting');
   }
 });
@@ -549,7 +589,7 @@ el('store-form').addEventListener('submit', e => {
   if (!sim.stock || !sim.stopped) return result(sim.say('Stop the spindle with a workpiece mounted to unload.'));
   sim.setGuard(false);
   sim.setChuck(false);
-  result(sim.savePart(val('part-name')), 'Workpiece stored on the parts table.');
+  if (result(sim.savePart(val('part-name')), 'Workpiece stored on the parts table.')) selectGroup('finished');
   el('part-name').value = '';
 });
 
@@ -560,6 +600,7 @@ try {
 } catch (error) {
   console.error(error);
   loading.textContent = 'Enable hardware acceleration or use a browser with WebGL 2 to open the 3D workshop.';
+  floating.hidden = false;
   let then = performance.now();
   const run = now => {
     sim.integrate((now - then) / 1000);
@@ -570,7 +611,6 @@ try {
   requestAnimationFrame(run);
 }
 selectStation('machine', false);
-if (isPhone()) setDockCollapsed(false);
 stockBounds();
 update(performance.now(), true);
 if (import.meta.env.PROD && 'serviceWorker' in navigator && !window.LatheFiles) {

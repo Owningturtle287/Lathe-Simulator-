@@ -31,7 +31,7 @@ public final class WorkshopActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(0xff1b201f);
+        frame.setBackgroundColor(0xfffbfcfa);
         frame.setOnApplyWindowInsetsListener((child, insets) -> {
             child.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());

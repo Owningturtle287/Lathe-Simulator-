@@ -77,13 +77,13 @@ export const M = {
   darkSteel: mat(0x5d696b, .74, .37, { map: steelTexture }),
   gold: mat(0xc99b52, .77, .29),
   cabinet: mat(0x283435, .39, .38),
-  floor: mat(0x5f5a54, .21, .44, { map: floorTexture, bumpMap: floorTexture, bumpScale: .032 }),
-  wall: mat(0x646b67, .18, .77),
-  wallLight: mat(0xa0a29b, .13, .74),
+  floor: mat(0x797970, .19, .46, { map: floorTexture, bumpMap: floorTexture, bumpScale: .027 }),
+  wall: mat(0xb2b8ac, .10, .77),
+  wallLight: mat(0xc4c8bf, .10, .74),
   wood: mat(0xd2ac85, .04, .47, { map: woodTexture }),
   lamp: new T.MeshBasicMaterial({ color: 0xffeee0 }),
-  ceiling: mat(0x292e2d, .19, .76),
-  glass: mat(0x5f787a, .24, .26, { emissive: 0x1e3031, emissiveIntensity: .35 }),
+  ceiling: mat(0x596762, .17, .76),
+  glass: mat(0x93adb1, .22, .34, { emissive: 0x607b7e, emissiveIntensity: .28 }),
   blue: mat(0x478ac9, .24, .24, { emissive: 0x2666a9, emissiveIntensity: .56 }),
 };
 

@@ -42,8 +42,8 @@ self.addEventListener('fetch', event => {
       } catch {
         // The installed version remains available without a connection.
       }
-      return (await cache?.match(new URL('index.html', BASE))) || Response.error();
+      return (await cache?.match(new URL('index.html', BASE).href, { ignoreVary: true })) || Response.error();
     }
-    return (await cache?.match(event.request)) || fetch(event.request);
+    return (await cache?.match(event.request.url, { ignoreVary: true })) || fetch(event.request);
   })());
 });

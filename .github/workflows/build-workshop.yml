@@ -66,18 +66,20 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;34.0.0
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - name: Build installable APK
         run: |
-          sdkmanager "platforms;android-35" "build-tools;34.0.0"
           gradle -p android --no-daemon :app:assembleDebug
           mkdir -p packages
           cp android/app/build/outputs/apk/debug/app-debug.apk packages/M300-Workshop-Android.apk
       - name: Verify APK signature and bundled workshop
         run: |
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify packages/M300-Workshop-Android.apk
+          "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/34.0.0/apksigner" verify packages/M300-Workshop-Android.apk
           unzip -t packages/M300-Workshop-Android.apk 'assets/index.html' 'assets/assets/*.js' 'assets/assets/*.css'
       - uses: actions/upload-artifact@v7
         with:

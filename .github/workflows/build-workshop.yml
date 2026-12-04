@@ -93,6 +93,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: android
     runs-on: ubuntu-24.04
+    env:
+      PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
     permissions:
       contents: read
       actions: read
@@ -113,7 +115,24 @@ jobs:
       - if: steps.pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with:
+          name: ${{ env.PAGES_ARTIFACT }}
           path: site
+      - name: Wait for the Pages artifact to be listed
+        if: steps.pages.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$PAGES_ARTIFACT"
+          for attempt in {1..12}; do
+            if [[ "$(gh api "$endpoint" --jq '.total_count')" == "1" ]]; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::The uploaded Pages artifact did not appear in the workflow run."
+          exit 1
       - id: publish
         if: steps.pages.outcome == 'success'
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}

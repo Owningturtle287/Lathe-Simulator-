@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - '.github/workflows/build-workshop.yml'
       - 'src/**'
       - 'public/**'
       - 'android/**'
@@ -62,3 +63,33 @@ jobs:
           path: dist
           if-no-files-found: error
           retention-days: 90
+
+  pages:
+    name: Publish installable web build when Pages is configured
+    if: github.ref == 'refs/heads/main'
+    needs: android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/configure-pages@v5
+        continue-on-error: true
+      - if: steps.pages.outcome == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: M300-Workshop-Web
+          path: site
+      - if: steps.pages.outcome == 'success'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: publish
+        if: steps.pages.outcome == 'success'
+        uses: actions/deploy-pages@v4

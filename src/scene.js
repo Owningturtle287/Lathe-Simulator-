@@ -1,0 +1,284 @@
+import * as T from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { buildLathe, C } from './lathe-model.js';
+import { buildWorkshop } from './workshop.js';
+import { stockView } from './stock-view.js';
+
+const homes = {
+  workshop: { view: [4.8, 5.22, 11.6], at: [-.12, 2.10, 0] },
+  cutting: { view: [1.42, 3.97, 3.85], at: [-.89, 2.70, .12] },
+  gearbox: { view: [-3.3, 4.06, 3.35], at: [-2.46, 2.61, .34] },
+  stock: { view: [-4.43, 3.72, 3.72], at: [-5.02, 1.47, 0] },
+  tools: { view: [5.17, 3.48, 3.8], at: [4.87, 1.18, .10] },
+  rear: { view: [-5.55, 5.53, -4.48], at: [-.9, 2.26, -.33] },
+  tailstock: { view: [3.23, 4.06, 3.3], at: [1.45, 2.63, .05] },
+  dro: { view: [-1.95, 4.8, 2.44], at: [-2.35, 4.15, -.08] },
+};
+
+export function createScene(container, sim, ui) {
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.30;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  renderer.domElement.setAttribute('aria-label', 'Interactive 3D lathe workshop');
+  renderer.domElement.setAttribute('role', 'application');
+  renderer.domElement.tabIndex = 0;
+  container.prepend(renderer.domElement);
+  const scene = new T.Scene();
+  scene.background = new T.Color(0x373a3a);
+  scene.fog = new T.FogExp2(0x4c514f, .032);
+  const environment = new RoomEnvironment();
+  const pmrem = new T.PMREMGenerator(renderer);
+  const probe = pmrem.fromScene(environment, .026, .1, 100);
+  scene.environment = probe.texture;
+  scene.environmentIntensity = .71;
+  environment.dispose();
+  pmrem.dispose();
+  scene.add(new T.HemisphereLight(0xe9f1fa, 0x817971, 1.60));
+  const key = new T.DirectionalLight(0xffeee1, 2.56);
+  key.position.set(-5, 10, 6);
+  key.target.position.set(-.55, 1, -.4);
+  key.castShadow = true;
+  const touch = matchMedia('(pointer: coarse)').matches;
+  key.shadow.mapSize.setScalar(touch ? 1024 : 1536);
+  Object.assign(key.shadow.camera, { left: -8.5, right: 8.5, top: 6, bottom: -6, near: .1, far: 26 });
+  key.shadow.normalBias = .037;
+  key.shadow.bias = -.00014;
+  scene.add(key, key.target);
+  const rim = new T.DirectionalLight(0xc3dbef, 1.45);
+  rim.position.set(6, 7, -4);
+  scene.add(rim);
+  const warmFill = new T.DirectionalLight(0xf4ccb5, .49);
+  warmFill.position.set(2, 4, 8);
+  scene.add(warmFill);
+
+  const { table, cabinet } = buildWorkshop(scene);
+  const machine = buildLathe(scene);
+  const updateStock = stockView(scene, table.finished);
+  const camera = new T.PerspectiveCamera(44, 1, .045, 60);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = .092;
+  controls.minDistance = .43;
+  controls.maxDistance = 20;
+  controls.maxPolarAngle = Math.PI * .513;
+  controls.minPolarAngle = .035;
+  controls.rotateSpeed = .67;
+  controls.panSpeed = .9;
+  controls.zoomSpeed = .85;
+  controls.zoomToCursor = true;
+  controls.target.fromArray(homes.workshop.at);
+  camera.position.fromArray(homes.workshop.view);
+  controls.update();
+
+  let travel = null;
+  let currentView = 'workshop';
+  let open = false;
+  let low = touch;
+  let previous = performance.now();
+  let frame = 0;
+  let accumulator = 0;
+  let isVisible = true;
+  let slow = 0;
+  let drawer = 0;
+  let fixedDpr = 0;
+  let disposed = false;
+  let shadowTime = -1000;
+  let lastShadowState = '';
+  const moveKeys = new Set();
+
+  function resize() {
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    if (!width || !height) return;
+    const dpr = fixedDpr || Math.min(window.devicePixelRatio || 1, low ? 1.05 : 1.45);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.fov = width < 650 ? 49 : 44;
+    camera.updateProjectionMatrix();
+  }
+
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
+  resize();
+
+  function focus(which) {
+    const home = homes[which];
+    if (!home) return;
+    currentView = which;
+    container.dataset.view = which;
+    const endAt = new T.Vector3().fromArray(home.at);
+    const endView = new T.Vector3().fromArray(home.view);
+    if (which === 'workshop' && container.clientWidth < 590) {
+      endView.set(5.5, 5.35, 16.5);
+      endAt.y = 2.1;
+    }
+    if (which === 'cutting') {
+      const x = C.chuck + sim.tip.z * C.scale;
+      endAt.x = x - .11;
+      endView.x = x + 1.17;
+    }
+    if (which === 'tailstock') {
+      const x = C.chuck + sim.position.t * C.scale;
+      endAt.x = x + .42;
+      endView.x = endAt.x + 1.78;
+    }
+    travel = { from: camera.position.clone(), aim: controls.target.clone(), endAt, endView, start: performance.now() };
+  }
+
+  const ray = new T.Raycaster();
+  const click = new T.Vector2();
+  let startPointer = null;
+  renderer.domElement.addEventListener('pointerdown', e => {
+    if (e.isPrimary && e.button === 0) startPointer = { x: e.clientX, y: e.clientY, time: performance.now() };
+  });
+  controls.addEventListener('start', () => { travel = null; });
+  const pick = e => {
+    const r = renderer.domElement.getBoundingClientRect();
+    click.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
+    ray.setFromCamera(click, camera);
+    const hits = ray.intersectObjects(scene.children, true);
+    for (const hit of hits.slice(0, 3)) {
+      let item = hit.object;
+      if (!item.visible || !item.material || item.material.transparent) continue;
+      while (item) {
+        if (!item.visible) break;
+        if (item.userData.action) return item.userData;
+        item = item.parent;
+      }
+      if (hit.distance) break;
+    }
+    return null;
+  };
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (!startPointer || !e.isPrimary || Math.hypot(e.clientX - startPointer.x, e.clientY - startPointer.y) > 8 ||
+      performance.now() - startPointer.time > 670) return;
+    const item = pick(e);
+    if (item) ui.pick(item.action);
+    startPointer = null;
+  });
+  let lastHover = 0;
+  renderer.domElement.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch' || e.buttons || performance.now() - lastHover < 75) return;
+    lastHover = performance.now();
+    const item = pick(e);
+    renderer.domElement.style.cursor = item ? 'pointer' : '';
+    ui.hover(item?.label || '', e.clientX, e.clientY);
+  });
+  renderer.domElement.addEventListener('pointerleave', () => ui.hover(''));
+
+  const projected = new T.Vector3();
+  const edge = new T.Vector3();
+  const faceCenter = new T.Vector3();
+  const normal = new T.Vector3();
+  const eye = new T.Vector3();
+  const renderAnchors = () => {
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    const toScreen = p => {
+      projected.copy(p).project(camera);
+      return {
+        x: (projected.x * .5 + .5) * width, y: (-projected.y * .5 + .5) * height,
+        cell: projected.z < 1 && projected.z > -1 && Math.abs(projected.x) < .95 && Math.abs(projected.y) < .9,
+      };
+    };
+    const stock = toScreen(table.anchor);
+    const tools = toScreen(cabinet.anchor);
+    faceCenter.setFromMatrixPosition(machine.dro.face.matrixWorld);
+    normal.set(0, 0, 1).transformDirection(machine.dro.face.matrixWorld);
+    eye.copy(camera.position).sub(faceCenter).normalize();
+    const screen = toScreen(faceCenter);
+    edge.set(.553, .271, 0).applyMatrix4(machine.dro.face.matrixWorld);
+    const topRight = toScreen(edge);
+    edge.set(-.553, -.271, 0).applyMatrix4(machine.dro.face.matrixWorld);
+    const bottomLeft = toScreen(edge);
+    const visible = screen.cell && normal.dot(eye) > .38 &&
+      topRight.cell && bottomLeft.cell && topRight.x - bottomLeft.x >= (width < 650 ? 91 : 126);
+    ui.anchors({ stock, tools, visible });
+  };
+
+  const direction = new T.Vector3();
+  const right = new T.Vector3();
+  function draw(now) {
+    if (disposed) return;
+    frame = requestAnimationFrame(draw);
+    const elapsed = Math.min(.082, (now - previous) / 1000);
+    previous = now;
+    if (!isVisible) return;
+    if (elapsed > .043) slow++; else slow = Math.max(0, slow - 2);
+    if (slow > 12 && !fixedDpr) {
+      fixedDpr = low ? .85 : 1;
+      low = true;
+      resize();
+    }
+    accumulator += elapsed;
+    while (accumulator >= 1 / 120) {
+      sim.integrate(1 / 120);
+      accumulator -= 1 / 120;
+    }
+    if (travel) {
+      let t = Math.min(1, (now - travel.start) / 780);
+      t = t * t * (3 - t * 2);
+      camera.position.lerpVectors(travel.from, travel.endView, t);
+      controls.target.lerpVectors(travel.aim, travel.endAt, t);
+      if (t >= 1) travel = null;
+    }
+    if (moveKeys.size) {
+      travel = null;
+      camera.getWorldDirection(direction);
+      direction.y = 0; direction.normalize();
+      right.crossVectors(direction, new T.Vector3(0, 1, 0)).normalize();
+      const forward = Number(moveKeys.has('w')) - Number(moveKeys.has('s'));
+      const side = Number(moveKeys.has('d')) - Number(moveKeys.has('a'));
+      direction.multiplyScalar(forward).addScaledVector(right, side).multiplyScalar(elapsed * 3.4);
+      const next = camera.position.clone().add(direction);
+      if (Math.abs(next.x) < 12.9 && next.z > -5.8 && next.z < 12) {
+        camera.position.add(direction);
+        controls.target.add(direction);
+      }
+    }
+    drawer = T.MathUtils.lerp(drawer, open ? .63 : 0, Math.min(1, elapsed * 12));
+    cabinet.drawers[0].position.z = .608 + drawer;
+    machine.update(sim, 1 - Math.exp(-elapsed * 15));
+    updateStock(sim, now, elapsed, low);
+    if (now - shadowTime > (low ? 115 : 53)) {
+      const state = [sim.guard, sim.chuckClosed, sim.changed, sim.attachment, sim.steady, sim.tool, sim.rpm !== 0, Math.round(drawer * 15), ...Object.values(sim.position).map(Math.round)].join('/');
+      if (state !== lastShadowState) {
+        renderer.shadowMap.needsUpdate = true;
+        lastShadowState = state;
+        shadowTime = now;
+      }
+    }
+    controls.update();
+    controls.target.x = T.MathUtils.clamp(controls.target.x, -12, 12);
+    controls.target.z = T.MathUtils.clamp(controls.target.z, -5.4, 12);
+    controls.target.y = T.MathUtils.clamp(controls.target.y, .38, 8);
+    renderer.render(scene, camera);
+    renderAnchors();
+    ui.tick(now);
+  }
+  frame = requestAnimationFrame(draw);
+  document.addEventListener('visibilitychange', () => {
+    isVisible = !document.hidden;
+    previous = performance.now();
+    if (!isVisible) {
+      sim.jog.axis = null;
+      moveKeys.clear();
+    }
+  });
+  if (container.clientWidth < 590) focus('workshop');
+  return {
+    focus,
+    activeView: () => currentView,
+    drawer: value => { open = value; },
+    movement: (key, down) => { if (down) moveKeys.add(key); else moveKeys.delete(key); },
+    stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
+    dispose: () => { disposed = true; observer.disconnect(); cancelAnimationFrame(frame); controls.dispose(); probe.dispose(); renderer.dispose(); },
+  };
+}

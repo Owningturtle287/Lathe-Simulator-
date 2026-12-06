@@ -1,5 +1,4 @@
 import { devices, expect, test } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
 
 async function ready(page) {
   const errors = [];
@@ -63,11 +62,18 @@ test('desktop operator can mount stock, use the spindle, and store an STL', asyn
   await page.getByRole('button', { name: 'Unload to parts table' }).click();
   await expect(page.getByText('Brass sample', { exact: true })).toBeVisible();
   await expect(page.getByText(/Min\. exposed Ø 35\.98984 mm/)).toBeVisible();
+  await page.evaluate(() => {
+    const createURL = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = blob => {
+      if (blob.type === 'model/stl') window.exportedStl = blob;
+      return createURL(blob);
+    };
+  });
   const [download] = await Promise.all([
     page.waitForEvent('download'), page.getByRole('button', { name: 'Export Brass sample as STL' }).click(),
   ]);
   expect(download.suggestedFilename()).toBe('Brass-sample.stl');
-  const stl = await readFile(await download.path());
+  const stl = Buffer.from(await page.evaluate(async () => [...new Uint8Array(await window.exportedStl.arrayBuffer())]));
   let cutSide = false;
   for (let offset = 84; offset < stl.length; offset += 50) {
     for (let vertex = offset + 12; vertex < offset + 48; vertex += 12) {

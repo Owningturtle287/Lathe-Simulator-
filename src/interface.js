@@ -35,6 +35,12 @@ const axes = [
   ['t', 'Tailstock', 'T', 'Left', 'Right'],
 ];
 
+const wheelControls = rows => rows.map(([axis, title, summary, minus, plus]) =>
+  '<div class="axis-box"><div class="axis-heading"><strong>' + title + '<small>' + summary +
+  '</small></strong><output data-axis-value="' + axis + '">0.00</output></div><div class="axis-actions">' +
+  button(minus, 'jog:' + axis + ':-1', 'mini jog') + button(plus, 'jog:' + axis + ':1', 'mini jog') +
+  button('Lock', 'lock:' + axis, 'mini lock') + '</div></div>').join('');
+
 export function layout() {
   return `
 <header class="mast">
@@ -91,6 +97,11 @@ export function layout() {
     </div>
     <div id="dock-sheet" class="dock-sheet" hidden>
       <nav id="section-tabs" class="section-tabs" aria-label="Control sections"></nav>
+      <div class="wheel-settings" id="wheel-settings" hidden>
+        <span class="tag" id="wheel-step">TAP 0.0002 IN</span>
+        <label for="jog-rate">Hold speed</label>
+        <select id="jog-rate">${options([[.1, 'Fine · 0.1 mm/s'], [14, 'Normal · 14 mm/s'], [65, 'Rapid · 65 mm/s']], 14)}</select>
+      </div>
     <div class="dock-scroll" id="dock-scroll">
       <div data-panel="machine" class="panel">
         <section class="control-section" data-group="spindle">
@@ -133,11 +144,12 @@ export function layout() {
       </div>
       <div data-panel="slides" class="panel" hidden>
         <section class="control-section" data-group="jog">
-          ${groupTitle('Manual travel', '<span class="tag" id="wheel-step">TAP 0.0002 IN</span>')}
-          <div class="inline-field"><label for="jog-rate">Hold speed</label><select id="jog-rate">${options([[.1, 'Fine · 0.1 mm/s'], [14, 'Normal · 14 mm/s'], [65, 'Rapid · 65 mm/s']], 14)}</select></div>
-          <div class="jog-axis-list">
-            ${axes.map(([axis, title, summary, minus, plus]) => '<section class="axis-box"><div class="axis-heading"><div><strong>' + title + '</strong><small>' + summary + '</small></div><output data-axis-value="' + axis + '">0.00</output></div><div class="axis-actions">' + button(minus, 'jog:' + axis + ':-1', 'mini jog') + button(plus, 'jog:' + axis + ':1', 'mini jog') + button('Lock', 'lock:' + axis, 'mini lock') + '</div></section>').join('')}
-          </div>
+          ${groupTitle('Manual travel')}
+          <div class="jog-axis-list main-axes">${wheelControls(axes.slice(0, 2))}</div>
+        </section>
+        <section class="control-section" data-group="auxiliary">
+          ${groupTitle('Tailstock & compound')}
+          <div class="jog-axis-list auxiliary-axes">${wheelControls(axes.slice(2))}</div>
         </section>
         <section class="control-section" data-group="move">
           ${groupTitle('Move handwheel to')}

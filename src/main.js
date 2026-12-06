@@ -104,6 +104,7 @@ function selectGroup(key) {
   const groups = [...panels.find(panel => panel.dataset.panel === name).children];
   const selected = key || selectedGroups.get(name) || groups[0].dataset.group;
   selectedGroups.set(name, selected);
+  el('wheel-settings').hidden = !['jog', 'auxiliary'].includes(selected);
   if (sectionTabs.dataset.panel !== name) {
     sectionTabs.dataset.panel = name;
     sectionTabs.replaceChildren(...groups.map(group => {
@@ -417,7 +418,7 @@ function doAction(action) {
   }
   if (['x', 'z', 'c', 'q', 'tailstock'].includes(type)) {
     selectTab('slides');
-    selectGroup('jog');
+    selectGroup(type === 'z' || type === 'x' ? 'jog' : 'auxiliary');
     return;
   }
   if (type === 'tlock' || type === 'qlock') return result(sim.setLocked(type[0], type[0] === 't' ? !sim.tailLocked : !sim.quillLocked));

@@ -330,7 +330,6 @@ function buildHeadstock(scene) {
   cylinder(body, .172, .046, M.darkSteel, -3.253, C.center, .008, 'x');
   ring(body, .128, .023, M.steel, -3.296, C.center, .008, 'x');
   cylinder(body, .113, .054, M.inset, -3.27, C.center, .008, 'x');
-  box(body, .128, .041, 1.044, M.rubber, -2.581, 3.384, -.005, .014);
   box(body, .974, .04, .55, M.rubber, -2.444, 3.399, -.16, .024);
   for (let i = 0; i < 25; i++) box(body, .945, .013, .014, M.black, -2.444, 3.425, -.403 + i * .019, .002);
   boltGrid(body, -2.414, 2.794, plateFace + .004, 1.22, .82, .014);

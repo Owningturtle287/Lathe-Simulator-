@@ -152,3 +152,44 @@ test('stock validation, DRO calibration, and the unload workflow maintain indepe
   assert.equal(lathe.parts[0].name, 'Demo');
   near(lathe.parts[0].length, 92);
 });
+
+test('precision handwheel taps move and cut one 0.0002-inch radial increment', () => {
+  const lathe = running();
+  lathe.position.z = 42;
+  lathe.position.x = 25;
+  lathe.zero('x');
+  lathe.zero('z');
+  assert.ok(lathe.stepWheel('x', -1));
+  advance(lathe, .05);
+  near(lathe.position.x, 24.99492, 1e-10);
+  near(lathe.inspect().localDiameter, 49.98984, 1e-10);
+  near(lathe.readings().x, -.0004, 1e-10);
+  lathe.diameterMode = false;
+  near(lathe.readings().x, -.0002, 1e-10);
+  assert.ok(lathe.chips >= 1);
+  near(lathe.chipDepth, .00508, 1e-10);
+  near(lathe.chipContact.x, 24.99492, 1e-10);
+
+  assert.ok(lathe.stepWheel('z', -1));
+  advance(lathe, .05);
+  near(lathe.position.z, 41.99492, 1e-10);
+  near(lathe.readings().z, -.0002, 1e-10);
+  lathe.units = 'mm';
+  lathe.zero('x');
+  assert.ok(lathe.stepWheel('x', -1));
+  advance(lathe, .05);
+  near(lathe.readings().x, -.005, 1e-10);
+  near(lathe.inspect().localDiameter, 49.97984, 1e-10);
+});
+
+test('a facing pass trims precisely one axial increment from the stock end', () => {
+  const lathe = running();
+  const end = dimensions(lathe.stock).exposed;
+  lathe.position.x = 26;
+  lathe.position.z = end;
+  assert.ok(lathe.stepWheel('z', -1));
+  advance(lathe, .05);
+  motion(lathe, 'x', 0);
+  near(dimensions(lathe.stock).length, 149.99492, 1e-10);
+  near(dimensions(lathe.stock).exposed, end - .00508, 1e-10);
+});

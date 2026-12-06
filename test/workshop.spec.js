@@ -1,4 +1,5 @@
 import { devices, expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 async function ready(page) {
   const errors = [];
@@ -11,6 +12,7 @@ async function ready(page) {
 }
 
 test('desktop operator can mount stock, use the spindle, and store an STL', async ({ page }) => {
+  test.setTimeout(150000);
   const errors = await ready(page);
   const stations = page.getByRole('navigation', { name: 'Workshop stations' });
   await stations.getByRole('button', { name: 'Tool drawer' }).click();
@@ -29,24 +31,55 @@ test('desktop operator can mount stock, use the spindle, and store an STL', asyn
   await expect(page.locator('#remote-dro-body output[data-dro="x"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#remote-dro-body')).toBeHidden();
+  await page.getByLabel('Hold speed').selectOption('65');
+  await page.getByRole('button', { name: 'Move handwheel to', exact: true }).click();
+  await page.getByLabel('Position (mm)').fill('87');
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await expect(page.locator('[data-axis-value=z]')).toHaveText('87.00', { timeout: 24000 });
+  await page.getByRole('combobox', { name: 'Axis', exact: true }).selectOption('x');
+  await page.getByLabel('Position (mm)').fill('18');
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await page.getByRole('button', { name: 'Manual travel', exact: true }).click();
+  await expect(page.locator('[data-axis-value=z]')).toHaveText('87.00');
+  await expect(page.locator('[data-axis-value=x]')).toHaveText('18.00', { timeout: 18000 });
   await page.getByRole('button', { name: 'Machine', exact: true }).last().click();
   await page.getByLabel('Geared speed').selectOption('1,0');
   await page.getByRole('button', { name: 'Forward', exact: true }).click();
   await expect(page.locator('#spindle-status')).toHaveText('FORWARD', { timeout: 10000 });
+  await page.getByRole('button', { name: 'Handwheels', exact: true }).click();
+  await page.getByRole('button', { name: 'In', exact: true }).click();
+  await expect(page.locator('[data-axis-value=x]')).toHaveText('17.99492');
+  await page.getByRole('button', { name: 'Machine', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Cutting load', exact: true }).click();
+  await expect(page.locator('#instant-measure')).toHaveText('Ø 35.98984 mm');
+  await readout.click();
+  await expect(page.locator('#remote-dro-body output[data-dro="x"]')).toHaveText('1.4170');
   await page.getByRole('button', { name: 'E-Stop' }).click();
   await expect(page.locator('#actual-rpm')).toHaveText('000', { timeout: 12000 });
   await page.getByRole('button', { name: 'Reset stop' }).click();
   await stations.getByRole('button', { name: 'Parts table' }).click();
+  await page.getByRole('button', { name: 'Workpiece', exact: true }).click();
   await page.getByLabel('Part name').fill('Brass sample');
   await page.getByRole('button', { name: 'Unload to parts table' }).click();
   await expect(page.getByText('Brass sample', { exact: true })).toBeVisible();
-  await expect(page.getByText('Ø 36.00 × 110.00 mm', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Min\. exposed Ø 35\.98984 mm/)).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent('download'), page.getByRole('button', { name: 'Export Brass sample as STL' }).click(),
   ]);
   expect(download.suggestedFilename()).toBe('Brass-sample.stl');
+  const stl = await readFile(await download.path());
+  let cutSide = false;
+  for (let offset = 84; offset < stl.length; offset += 50) {
+    for (let vertex = offset + 12; vertex < offset + 48; vertex += 12) {
+      const x = stl.readFloatLE(vertex);
+      const radius = Math.hypot(stl.readFloatLE(vertex + 4), stl.readFloatLE(vertex + 8));
+      cutSide ||= Math.abs(x - 87) < 1 && Math.abs(radius - 17.99492) < .00001;
+    }
+  }
+  expect(cutSide).toBe(true);
   await page.reload();
   await stations.getByRole('button', { name: 'Parts table' }).click();
+  await page.getByRole('button', { name: 'Finished parts', exact: true }).click();
   await expect(page.getByText('Brass sample', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -55,6 +88,7 @@ test('portrait phone can collapse the dock and read live coordinates offline', a
   const context = await browser.newContext({ ...devices['Pixel 7'], defaultBrowserType: undefined });
   const page = await context.newPage();
   const errors = await ready(page);
+  await page.getByRole('button', { name: 'Camera views', exact: true }).tap();
   const view = page.getByRole('button', { name: 'Rear', exact: true });
   await view.tap();
   const readout = page.getByRole('button', { name: 'Readout', exact: true });
@@ -65,6 +99,7 @@ test('portrait phone can collapse the dock and read live coordinates offline', a
   await page.getByRole('button', { name: 'Frame physical readout' }).tap();
   await expect(readout).toBeHidden({ timeout: 12000 });
   await expect(page.getByRole('button', { name: 'Workshop guide' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Handwheels', exact: true }).tap();
   await page.getByRole('button', { name: 'Collapse controls', exact: true }).tap();
   await expect(page.getByRole('button', { name: 'Expand controls', exact: true })).toHaveAttribute('aria-expanded', 'false');
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
@@ -85,20 +120,29 @@ test('landscape phone gives the scene the full width above compact machine contr
   });
   const page = await context.newPage();
   const errors = await ready(page);
+  const viewport = page.locator('#viewport');
+  const before = await viewport.boundingBox();
+  await expect(page.locator('#dock-sheet')).toBeHidden();
+  await page.getByRole('button', { name: 'Expand controls', exact: true }).tap();
+  await expect(page.getByRole('heading', { name: 'Spindle', exact: true })).toBeVisible();
+  expect(await viewport.boundingBox()).toEqual(before);
   const layout = await page.evaluate(() => {
     const scene = document.querySelector('#viewport').getBoundingClientRect();
     const dock = document.querySelector('#dock').getBoundingClientRect();
     const controls = document.querySelector('#dock-scroll');
     return {
       fullWidth: scene.left === 0 && scene.width === innerWidth && dock.width === innerWidth,
+      openHeight: scene.height,
       bottomDock: dock.top === scene.bottom,
       scroll: controls.scrollHeight - controls.clientHeight,
       theme: getComputedStyle(document.documentElement).colorScheme,
     };
   });
   expect(layout).toMatchObject({ fullWidth: true, bottomDock: true, theme: 'light' });
+  expect(layout.openHeight).toBeGreaterThanOrEqual(300);
   expect(layout.scroll).toBeLessThanOrEqual(2);
   for (const view of ['Gearbox', 'Apron']) {
+    await page.getByRole('button', { name: 'Camera views', exact: true }).tap();
     await page.getByRole('button', { name: view, exact: true }).tap();
     await expect(page.locator('#viewport')).toHaveAttribute('data-view', view.toLowerCase());
   }

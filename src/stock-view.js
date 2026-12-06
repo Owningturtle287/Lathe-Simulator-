@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { MATERIALS } from './machine-data.js';
-import { dimensions } from './simulation.js';
+import { dimensions, lastSection, PROFILE_EPSILON, sectionEdge } from './simulation.js';
 import { C } from './lathe-model.js';
 
 const ribbonMaterial = new T.MeshStandardMaterial({ metalness: .8, roughness: .27 });
@@ -17,25 +17,29 @@ function threadRadius(angle, z, record, radius, depth) {
 
 export function partGeometry(record, detail = 1) {
   const count = Math.round(40 * detail);
-  const last = record.outer.findLastIndex((radius, i) => radius > record.inner[i] + .015);
+  const last = lastSection(record);
   if (last < 0 && !record.grip) return new T.BufferGeometry();
   const rings = [];
   const append = (z, o, i = 0, t = 0) => rings.push({ z, o, i, t });
   if (record.grip) append(-record.grip, record.diameter / 2);
-  const { step, outer, inner, thread } = record;
+  const { outer, inner, thread } = record;
   if (last < 0) append(0, record.diameter / 2);
   else append(0, outer[0], inner[0], thread[0]);
   for (let j = 1; j <= last + 1; j++) {
     const tread = thread[j - 1] > 0;
-    const differs = Math.abs(outer[j] - outer[j - 1]) > .005 || Math.abs(inner[j] - inner[j - 1]) > .005 || thread[j] !== thread[j - 1];
+    const differs = Math.abs(outer[j] - outer[j - 1]) > PROFILE_EPSILON ||
+      Math.abs(inner[j] - inner[j - 1]) > PROFILE_EPSILON || thread[j] !== thread[j - 1];
     if (j !== last + 1 && !differs && !tread) continue;
+    const end = sectionEdge(record, j);
     if (tread) {
+      const start = sectionEdge(record, j - 1);
+      const step = end - start;
       const sub = Math.min(8, Math.max(1, Math.ceil(step / record.pitch * 5 * detail)));
-      for (let s = 1; s < sub; s++) append((j - 1 + s / sub) * step, outer[j - 1], inner[j - 1], thread[j - 1]);
+      for (let s = 1; s < sub; s++) append(start + s / sub * step, outer[j - 1], inner[j - 1], thread[j - 1]);
     }
-    append(j * step, outer[j - 1], inner[j - 1], thread[j - 1]);
+    append(end, outer[j - 1], inner[j - 1], thread[j - 1]);
     if (differs && j <= last) {
-      append(j * step, outer[j], inner[j], thread[j]);
+      append(end, outer[j], inner[j], thread[j]);
     }
   }
   const positions = [];
@@ -145,17 +149,25 @@ export function stockView(scene, table) {
         table.add(model);
       });
     }
-    let spawn = low ? Math.min(2, Math.floor(sim.chips / 2)) : Math.min(6, Math.floor(sim.chips));
+    const contact = sim.chipContact;
+    const depth = sim.chipDepth;
+    const fine = depth < .035;
+    let spawn = stock && contact && sim.chips > 0 ?
+      fine ? Math.min(2, Math.floor(sim.chips)) : Math.min(low ? 3 : 6, Math.floor(sim.chips)) : 0;
     sim.chips = 0;
-    if (stock && spawn) chips.material.color.setHex(MATERIALS[stock.material].chip);
+    sim.chipDepth = 0;
+    sim.chipContact = null;
+    if (spawn) chips.material.color.setHex(MATERIALS[stock.material].chip);
     while (spawn-- > 0) {
       const p = pool[index++ % quantity];
-      p.x = C.chuck + sim.tip.z * C.scale;
-      p.y = C.center + Math.random() * .014;
-      p.z = sim.tip.x * C.scale;
+      p.x = C.chuck + contact.z * C.scale;
+      p.y = C.center + .004 + Math.random() * .010;
+      p.z = contact.x * C.scale + .006;
+      // Small swarf is enlarged just enough to read in the cutting camera.
+      p.scale = fine ? .34 + Math.random() * .12 : .63 + Math.random() * .44;
       p.vx = (Math.random() - .5) * .8;
-      p.vy = Math.random() * .62;
-      p.vz = (Math.random() - .21) * .75;
+      p.vy = .19 + Math.random() * .54;
+      p.vz = .13 + Math.random() * .40;
       p.life = .40 + Math.random() * .72;
     }
     for (const [i, p] of pool.entries()) {
@@ -165,7 +177,7 @@ export function stockView(scene, table) {
         p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
         if (p.y < 1.9) p.life = -1;
       }
-      matrix.scale.setScalar(p.life > 0 ? 1 : 0);
+      matrix.scale.setScalar(p.life > 0 ? p.scale : 0);
       matrix.position.set(p.x, p.y, p.z);
       matrix.rotation.set(now * .007 + i, now * .003 + i, i);
       matrix.updateMatrix();

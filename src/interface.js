@@ -50,15 +50,7 @@ export function layout() {
 </header>
 <main class="workspace">
   <section id="viewport" class="viewport" aria-label="3D workshop">
-    <div class="scene-heading"><h1>Harrison M300</h1><p>Lathe 6 <i></i> WF0282</p></div>
     <div class="scene-status" id="scene-loading" role="status"><span></span> Setting up the workshop</div>
-    <div class="view-strip" aria-label="Camera views">
-      ${button(icon('orbit') + '<span>Workshop</span>', 'view:workshop', 'camera-button active')}
-      ${button(icon('focus') + '<span>Cutting</span>', 'view:cutting', 'camera-button')}
-      ${button(icon('machine') + '<span>Gearbox</span>', 'view:gearbox', 'camera-button')}
-      ${button(icon('cross') + '<span>Apron</span>', 'view:apron', 'camera-button')}
-      ${button(icon('back') + '<span>Rear</span>', 'view:rear', 'camera-button')}
-    </div>
     <aside class="floating-dro" id="float-dro" hidden aria-label="Remote readout">
       ${button(icon('dro', 16) + '<span>Readout</span>' + icon('chevron', 14), 'remote-dro', 'dro-toggle', 'aria-expanded="false" aria-controls="remote-dro-body"')}
       <div id="remote-dro-body" class="remote-dro-body" hidden>
@@ -73,27 +65,32 @@ export function layout() {
     ${button('<span class="hotspot-dot"></span><span>Parts table</span>', 'stock', 'hotspot', 'id="anchor-stock" hidden')}
     ${button('<span class="hotspot-dot"></span><span>Tool drawer</span>', 'tools', 'hotspot', 'id="anchor-tools" hidden')}
     <span id="scene-tooltip" class="tooltip" hidden></span>
-    <div class="scene-foot"><span class="interaction-hint">${icon('orbit', 15)} <span class="desktop-hint">Drag to orbit · Scroll to zoom · Right-drag to pan</span><span class="touch-hint">Drag to orbit · Pinch to zoom · Two fingers to pan</span></span></div>
   </section>
-  <section class="control-dock" id="dock" aria-label="Machine controls">
+  <section class="control-dock collapsed" id="dock" aria-label="Machine controls">
     <div class="dock-bar">
-      <h2 id="dock-title" hidden>Controls</h2>
       <div class="tabs" id="control-tabs" aria-label="Control panels">
         ${button('Machine', 'tab:machine', 'tab active')}
         ${button('Handwheels', 'tab:slides', 'tab')}
         ${button('Setup', 'tab:setup', 'tab')}
       </div>
       <div class="dock-tools">
-        <span class="current-tool" id="tool-status">OD turning tool</span>
+        <div class="camera-menu" id="camera-menu">
+          ${button(icon('orbit', 16) + '<span>Views</span>', 'camera-menu', 'camera-toggle', 'aria-label="Camera views" aria-expanded="false" aria-controls="camera-views"')}
+          <div class="view-strip" id="camera-views" aria-label="Camera views" hidden>
+            ${button(icon('orbit') + '<span>Workshop</span>', 'view:workshop', 'camera-button active')}
+            ${button(icon('focus') + '<span>Cutting</span>', 'view:cutting', 'camera-button')}
+            ${button(icon('machine') + '<span>Gearbox</span>', 'view:gearbox', 'camera-button')}
+            ${button(icon('cross') + '<span>Apron</span>', 'view:apron', 'camera-button')}
+            ${button(icon('back') + '<span>Rear</span>', 'view:rear', 'camera-button')}
+          </div>
+        </div>
         ${button('<output id="actual-rpm">000</output><span>RPM</span>', 'show-speed', 'number-rpm', 'aria-label="Show spindle speed controls"')}
         ${button('<i></i><span id="emergency-label">E-Stop</span>', 'emergency', 'emergency')}
-        ${button(icon('chevron', 19), 'collapse', 'dock-toggle', 'aria-expanded="true" aria-controls="dock-scroll" aria-label="Collapse controls" title="Collapse controls"')}
+        ${button(icon('chevron', 19), 'collapse', 'dock-toggle', 'aria-expanded="false" aria-controls="dock-sheet" aria-label="Expand controls" title="Expand controls"')}
       </div>
     </div>
-    <div class="compact-picker">
-      <label for="compact-group">Section</label>
-      <select id="compact-group"></select>
-    </div>
+    <div id="dock-sheet" class="dock-sheet" hidden>
+      <nav id="section-tabs" class="section-tabs" aria-label="Control sections"></nav>
     <div class="dock-scroll" id="dock-scroll">
       <div data-panel="machine" class="panel">
         <section class="control-section" data-group="spindle">
@@ -136,8 +133,8 @@ export function layout() {
       </div>
       <div data-panel="slides" class="panel" hidden>
         <section class="control-section" data-group="jog">
-          ${groupTitle('Manual travel', '<span class="tag">MM</span>')}
-          <div class="inline-field"><label for="jog-rate">Jog rate</label><select id="jog-rate">${options([[2, 'Fine · 2 mm/s'], [14, 'Normal · 14 mm/s'], [65, 'Rapid · 65 mm/s']], 14)}</select></div>
+          ${groupTitle('Manual travel', '<span class="tag" id="wheel-step">TAP 0.0002 IN</span>')}
+          <div class="inline-field"><label for="jog-rate">Hold speed</label><select id="jog-rate">${options([[.1, 'Fine · 0.1 mm/s'], [14, 'Normal · 14 mm/s'], [65, 'Rapid · 65 mm/s']], 14)}</select></div>
           <div class="jog-axis-list">
             ${axes.map(([axis, title, summary, minus, plus]) => '<section class="axis-box"><div class="axis-heading"><div><strong>' + title + '</strong><small>' + summary + '</small></div><output data-axis-value="' + axis + '">0.00</output></div><div class="axis-actions">' + button(minus, 'jog:' + axis + ':-1', 'mini jog') + button(plus, 'jog:' + axis + ':1', 'mini jog') + button('Lock', 'lock:' + axis, 'mini lock') + '</div></section>').join('')}
           </div>
@@ -145,7 +142,7 @@ export function layout() {
         <section class="control-section" data-group="move">
           ${groupTitle('Move handwheel to')}
           <form id="move-form">
-            <div class="fields split"><label>Axis<select id="move-axis">${options(axes.map(([axis, label]) => [axis, label]), 'z')}</select></label><label>Position (mm)<input id="move-value" type="number" step="0.01" required value="120" inputmode="decimal"></label></div>
+            <div class="fields split"><label>Axis<select id="move-axis">${options(axes.map(([axis, label]) => [axis, label]), 'z')}</select></label><label>Position (mm)<input id="move-value" type="number" step="any" required value="124" inputmode="decimal"></label></div>
             <button class="primary wide" type="submit">Move</button>
           </form>
         </section>
@@ -201,7 +198,7 @@ export function layout() {
       </div>
       <div data-panel="tools" class="panel station" hidden>
         <section class="control-section" data-group="cutters">
-          ${groupTitle('Cutting tools')}
+          ${groupTitle('Cutting tools', '<span class="tag" id="tool-status">OD turning tool</span>')}
           <div class="tool-list">${Object.entries(TOOLS).map(([key, tool]) => button('<span class="tool-icon ' + tool.type + '" aria-hidden="true"></span><span>' + tool.name + '</span><b>' + tool.label + '</b>', 'tool:' + key, 'tool-item')).join('')}</div>
         </section>
         <section class="control-section" data-group="attachments">
@@ -211,6 +208,7 @@ export function layout() {
           </div>
         </section>
       </div>
+    </div>
     </div>
   </section>
 </main>

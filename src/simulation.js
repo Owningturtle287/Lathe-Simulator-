@@ -1,6 +1,9 @@
 import { BED, GEARBOX, MATERIALS, SPEEDS, TOOLS, inchDialMarks } from './machine-data.js';
 
 export const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
+export const PROFILE_EPSILON = 1e-8;
+const INCH_STEP = .0002;
+const METRIC_STEP = .005;
 const approach = (value, target, max) => value + clamp(target - value, -max, max);
 const physicalSelector = code => /^[ABC][1-8][RST]Y$/.test(code) ? code[0] + code[2] + code[1] + code[3] : code;
 const copyProfile = profile => ({
@@ -8,7 +11,50 @@ const copyProfile = profile => ({
   outer: [...profile.outer],
   inner: [...profile.inner],
   thread: [...profile.thread],
+  ...(profile.edges ? { edges: [...profile.edges] } : {}),
 });
+
+export function sectionEdge(profile, index) {
+  return profile.edges ? profile.edges[index] : Math.min(profile.span, index * profile.step);
+}
+
+function sectionIndex(profile, z) {
+  if (!profile.edges) return Math.floor(z / profile.step);
+  let low = 0;
+  let high = profile.edges.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (profile.edges[mid] <= z) low = mid + 1;
+    else high = mid;
+  }
+  return z < 0 ? -1 : low - 1;
+}
+
+function splitSection(profile, z) {
+  if (z <= PROFILE_EPSILON || z >= profile.span - PROFILE_EPSILON) return;
+  const index = sectionIndex(profile, z);
+  if (z - sectionEdge(profile, index) < PROFILE_EPSILON ||
+      sectionEdge(profile, index + 1) - z < PROFILE_EPSILON) return;
+  profile.edges ??= Array.from({ length: profile.outer.length + 1 }, (_, i) => sectionEdge(profile, i));
+  profile.edges.splice(index + 1, 0, z);
+  for (const values of [profile.outer, profile.inner, profile.thread]) values.splice(index + 1, 0, values[index]);
+}
+
+function mergeFlatSections(profile, start, end) {
+  // Preserve the original sampling grid for tapered and curved tool paths.
+  for (let i = Math.min(end + 1, profile.outer.length - 1); i > Math.max(0, start - 1); i--) {
+    const z = profile.edges[i];
+    if (Math.abs(z - Math.round(z / profile.step) * profile.step) < PROFILE_EPSILON) continue;
+    if ([profile.outer, profile.inner, profile.thread].every(values => Math.abs(values[i - 1] - values[i]) < PROFILE_EPSILON)) {
+      profile.edges.splice(i, 1);
+      for (const values of [profile.outer, profile.inner, profile.thread]) values.splice(i, 1);
+    }
+  }
+}
+
+export function lastSection(profile) {
+  return profile.outer.findLastIndex((radius, index) => radius > profile.inner[index] + PROFILE_EPSILON);
+}
 
 export function newProfile(material, length, diameter, grip = Math.min(32, Math.max(12, diameter * .55), length * .4)) {
   const exposed = length - grip;
@@ -26,13 +72,22 @@ export function newProfile(material, length, diameter, grip = Math.min(32, Math.
 }
 
 export function dimensions(profile) {
-  const last = profile.outer.findLastIndex((radius, index) => radius > profile.inner[index] + .015);
+  const last = lastSection(profile);
   if (last < 0) return { length: profile.grip, exposed: 0, diameter: profile.grip ? profile.diameter : 0, bore: 0 };
-  const exposed = Math.min(profile.span, (last + 1) * profile.step);
+  const exposed = sectionEdge(profile, last + 1);
+  let smallest = Infinity;
+  let largest = profile.grip ? profile.diameter / 2 : 0;
+  for (let i = 0; i <= last; i++) {
+    if (profile.outer[i] > profile.inner[i] + PROFILE_EPSILON) {
+      smallest = Math.min(smallest, profile.outer[i]);
+      largest = Math.max(largest, profile.outer[i]);
+    }
+  }
   return {
     length: profile.grip + exposed,
     exposed,
-    diameter: Math.max(profile.grip ? profile.diameter : 0, 2 * Math.max(...profile.outer)),
+    diameter: 2 * largest,
+    minimumExposedDiameter: 2 * smallest,
     bore: profile.inner[last] * 2,
   };
 }
@@ -85,12 +140,15 @@ export class Lathe {
     this.load = 0;
     this.cut = 0;
     this.chips = 0;
+    this.chipDepth = 0;
+    this.chipContact = null;
     this.cutDistance = 0;
     this.removed = 0;
     this.message = '';
   }
 
   get selectedRpm() { return SPEEDS[this.range[0]][this.range[1]]; }
+  get travelIncrement() { return this.units === 'in' ? INCH_STEP * 25.4 : METRIC_STEP; }
   get stopped() { return this.command === 0 && Math.abs(this.rpm) < .1; }
   get tip() {
     const angle = this.compound * Math.PI / 180;
@@ -305,6 +363,11 @@ export class Lathe {
     return true;
   }
 
+  stepWheel(axis, direction) {
+    const origin = this.target?.axis === axis ? this.target.value : this.position[axis];
+    return this.move(axis, origin + direction * this.travelIncrement, 2);
+  }
+
   zero(axis) {
     const ref = this.incremental ? this.referenceInc : this.offsets[this.activeTool] || (this.offsets[this.activeTool] = { ...this.reference });
     ref[axis] = this.tip[axis];
@@ -313,12 +376,14 @@ export class Lathe {
   readings() {
     const ref = this.incremental ? this.referenceInc : this.offsets[this.activeTool] || this.reference;
     const scale = this.units === 'in' ? 25.4 : 1;
-    return { x: (this.tip.x - ref.x) * (this.diameterMode ? 2 : 1) / scale, z: (this.tip.z - ref.z) / scale };
+    const resolution = this.units === 'in' ? INCH_STEP : METRIC_STEP;
+    const quantize = distance => Math.round(distance / scale / resolution) * resolution || 0;
+    return { x: quantize((this.tip.x - ref.x) * (this.diameterMode ? 2 : 1)), z: quantize(this.tip.z - ref.z) };
   }
 
   inspect(z = this.tip.z) {
     if (!this.stock) return null;
-    const at = clamp(Math.floor(z / this.stock.step), 0, this.stock.outer.length - 1);
+    const at = clamp(sectionIndex(this.stock, z), 0, this.stock.outer.length - 1);
     return { ...dimensions(this.stock), at: z, localDiameter: 2 * this.stock.outer[at], localBore: 2 * this.stock.inner[at], threadDepth: this.stock.thread[at] };
   }
 
@@ -383,35 +448,45 @@ export class Lathe {
     const tool = TOOLS[this.tool];
     const { outer, inner, thread, step } = stock;
     let removed = 0;
+    let depth = 0;
     const change = (index, array, value) => {
-      if (Math.abs(array[index] - value) < .0001) return;
-      removed += Math.abs(array[index] - value) * step;
+      const delta = Math.abs(array[index] - value);
+      if (delta < PROFILE_EPSILON) return;
+      removed += delta * (sectionEdge(stock, index + 1) - sectionEdge(stock, index));
+      depth = Math.max(depth, delta);
       array[index] = value;
     };
     if (this.attachment === 'drill' && this.position.q > previousQuill && this.rpm > 25) {
       const reach = this.position.t - this.position.q;
       const bit = TOOLS[this.tailTool].diameter / 2;
-      const last = dimensions(stock).exposed;
-      for (let index = clamp(Math.floor(reach / step), 0, outer.length); index < outer.length && index * step < last; index++) {
-        const z = (index + .5) * step;
+      const last = lastSection(stock);
+      for (let index = Math.max(0, sectionIndex(stock, reach)); index <= last; index++) {
+        const z = (sectionEdge(stock, index) + sectionEdge(stock, index + 1)) / 2;
         const pilotRadius = bit * clamp((z - reach) / (bit * .58), 0, 1);
         if (pilotRadius > inner[index]) change(index, inner, Math.min(outer[index], pilotRadius));
       }
     }
     const move = Math.hypot(tip.z - before.z, tip.x - before.x);
-    if (move > .00001 || this.halfNut) {
+    if (move > PROFILE_EPSILON || this.halfNut) {
       const half = (tool.width || tool.nose || .4) / 2;
-      const start = clamp(Math.floor((Math.min(before.z, tip.z) - half) / step), 0, outer.length);
-      const end = clamp(Math.floor((Math.max(before.z, tip.z) + half) / step), -1, outer.length - 1);
-      const face = tool.type === 'turn' && Math.abs(tip.z - before.z) < .005 &&
-        tip.x < before.x && tip.z >= dimensions(stock).exposed - Math.max(2, 3 * step);
+      const radialInfeed = Math.abs(tip.z - before.z) < PROFILE_EPSILON && tip.x < before.x;
+      const straightTurn = ['turn', 'groove', 'part'].includes(tool.type) &&
+        Math.abs(tip.x - before.x) < PROFILE_EPSILON && tip.x < stock.diameter / 2;
+      const face = tool.type === 'turn' && radialInfeed && tip.z >= dimensions(stock).exposed - Math.max(2, 3 * step);
+      const left = face ? tip.z : Math.min(before.z, tip.z) - half;
+      const right = face ? stock.span : Math.max(before.z, tip.z) + half;
+      if (radialInfeed || straightTurn) {
+        splitSection(stock, left);
+        splitSection(stock, right);
+      }
+      const start = Math.max(0, sectionIndex(stock, left + PROFILE_EPSILON));
+      const end = Math.min(outer.length - 1, sectionIndex(stock, right - PROFILE_EPSILON));
       const boringReach = tool.type === 'bore' ? this.boringReach(stock, tool.minimumHole / 2) : stock.span;
-      for (let index = start; index <= (face ? outer.length - 1 : end); index++) {
-        const z = (index + .5) * step;
+      for (let index = start; index <= end; index++) {
+        const z = (sectionEdge(stock, index) + sectionEdge(stock, index + 1)) / 2;
         if (z < 3 || !outer[index]) continue;
         const fraction = Math.abs(tip.z - before.z) > .0001 ? clamp((z - before.z) / (tip.z - before.z), 0, 1) : 1;
         const radius = Math.max(0, before.x + fraction * (tip.x - before.x));
-        if (face && z < tip.z - step * .5) continue;
         if (tool.type === 'thread' && this.halfNut && radius < outer[index] && radius >= inner[index]) {
           const depth = Math.min(outer[index] - radius, this.gear.mm * .62);
           stock.pitch = this.gear.mm;
@@ -419,7 +494,7 @@ export class Lathe {
         } else if (tool.type === 'bore' && z >= boringReach && radius > inner[index] && radius < outer[index] - .3) {
           change(index, inner, radius);
         } else if (['turn', 'groove', 'part'].includes(tool.type) && radius < outer[index] && z < stock.span) {
-          const finalRadius = radius <= inner[index] + .04 ? 0 : radius;
+          const finalRadius = radius <= inner[index] + PROFILE_EPSILON ? 0 : radius;
           change(index, outer, finalRadius);
           if (!finalRadius) {
             inner[index] = 0;
@@ -427,13 +502,16 @@ export class Lathe {
           }
         }
       }
+      if (stock.edges && (radialInfeed || straightTurn)) mergeFlatSections(stock, start, end);
       if (tool.type === 'part') this.catchCutoff(stock);
     }
     if (removed > 0) {
       this.removed += removed;
       this.cutDistance += move;
-      this.cut = Math.min(1, .12 + removed * MATERIALS[stock.material].load * .085);
-      this.chips += 2 + removed * 2;
+      this.cut = Math.min(1, removed * MATERIALS[stock.material].load * .085);
+      this.chips += 1 + removed * 2;
+      this.chipDepth = Math.max(this.chipDepth, depth);
+      this.chipContact = move > PROFILE_EPSILON ? tip : { z: this.position.t - this.position.q, x: 0 };
       this.changed++;
     }
   }
@@ -441,24 +519,27 @@ export class Lathe {
   boringReach(stock, radius) {
     let index = stock.outer.findLastIndex(value => value > 0);
     while (index >= 0 && stock.inner[index] >= radius * .98) index--;
-    return (index + .55) * stock.step;
+    if (index < 0) return 0;
+    return sectionEdge(stock, index) * .45 + sectionEdge(stock, index + 1) * .55;
   }
 
   catchCutoff(stock) {
-    const last = stock.outer.findLastIndex(value => value > .05);
-    const separation = stock.outer.findIndex((value, index) => index < last && value < .05 && index * stock.step > 3);
+    const last = lastSection(stock);
+    const separation = stock.outer.findIndex((value, index) => index < last && !value && sectionEdge(stock, index) > 3);
     if (separation < 0) return;
     let start = separation + 1;
-    while (start <= last && stock.outer[start] < .05) start++;
+    while (start <= last && !stock.outer[start]) start++;
     if (start > last) return;
     const part = copyProfile(stock);
     for (const channel of ['outer', 'inner', 'thread']) {
       part[channel] = part[channel].slice(start, last + 1);
       stock[channel].fill(0, separation);
     }
-    part.span = part.length = (last - start + 1) * stock.step;
+    const startZ = sectionEdge(stock, start);
+    part.span = part.length = sectionEdge(stock, last + 1) - startZ;
+    if (part.edges) part.edges = part.edges.slice(start, last + 2).map(edge => edge - startZ);
     part.grip = 0;
-    part.threadPhase -= start * stock.step / (part.pitch || 1);
+    part.threadPhase -= startZ / (part.pitch || 1);
     this.recordPart('Cut-off part', part);
     this.changed++;
     this.say('Cut-off part placed on the parts table.');

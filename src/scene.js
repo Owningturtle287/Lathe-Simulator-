@@ -63,13 +63,11 @@ export function createScene(container, sim, ui) {
   const updateStock = stockView(scene, table.finished);
   const camera = new T.PerspectiveCamera(44, 1, .045, 60);
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-  controls.dampingFactor = .092;
+  controls.enableDamping = false;
   controls.minDistance = .43;
   controls.maxDistance = 20;
   controls.maxPolarAngle = Math.PI * .513;
   controls.minPolarAngle = .035;
-  controls.rotateSpeed = .67;
   controls.panSpeed = .9;
   controls.zoomSpeed = .85;
   controls.zoomToCursor = true;
@@ -98,6 +96,8 @@ export function createScene(container, sim, ui) {
     const width = container.clientWidth;
     const height = container.clientHeight;
     if (!width || !height) return;
+    // OrbitControls divides pointer travel by the viewport height.
+    controls.rotateSpeed = height / (touch ? 2520 : 2160);
     const dpr = fixedDpr || Math.min(window.devicePixelRatio || 1, low ? 1.05 : 1.45);
     renderer.setPixelRatio(dpr);
     renderer.setSize(width, height, false);

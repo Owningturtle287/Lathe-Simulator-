@@ -34,6 +34,8 @@ let muted = false;
 const settingsKey = 'm300-workshop-v1';
 const dock = el('dock');
 const sheet = el('dock-sheet');
+const wheelSticks = el('wheel-sticks');
+const stickPads = Object.fromEntries(all('[data-wheel]').map(stick => [stick.dataset.wheel, stick.querySelector('.stick-pad')]));
 const floating = el('float-dro');
 const readout = el('remote-dro-body');
 const cameraMenu = el('camera-views');
@@ -87,16 +89,22 @@ function active(name, value) {
   }
 }
 
-function setDockCollapsed(collapsed) {
+function setDockCollapsed(collapsed, settings = false) {
+  const hands = !collapsed && station === 'machine' && tab === 'slides';
   dock.classList.toggle('collapsed', collapsed);
-  sheet.hidden = collapsed;
-  if (collapsed) releaseWheel();
-  else setCameraMenu(false);
+  sheet.hidden = collapsed || (hands && !settings);
+  wheelSticks.hidden = !hands || settings;
+  releaseWheel();
+  if (!collapsed && !sheet.hidden) setCameraMenu(false);
   const toggle = chosen.get('collapse');
-  const text = collapsed ? 'Expand controls' : 'Collapse controls';
-  toggle.setAttribute('aria-expanded', String(!collapsed));
-  toggle.setAttribute('aria-label', text);
-  toggle.title = text;
+  const label = hands && sheet.hidden ? 'Handwheel settings' : sheet.hidden ? 'Expand controls' : 'Collapse controls';
+  toggle.setAttribute('aria-expanded', String(!sheet.hidden));
+  toggle.setAttribute('aria-label', label);
+  toggle.title = label;
+}
+
+function closeSheet() {
+  setDockCollapsed(station !== 'machine' || tab !== 'slides' || dock.classList.contains('collapsed'));
 }
 
 function selectGroup(key) {
@@ -127,7 +135,7 @@ function selectGroup(key) {
 function setCameraMenu(open) {
   cameraMenu.hidden = !open;
   chosen.get('camera-menu').setAttribute('aria-expanded', String(open));
-  if (open) setDockCollapsed(true);
+  if (open) closeSheet();
 }
 
 function setRemoteReadout(open) {
@@ -160,6 +168,7 @@ function selectTab(next) {
 
 function selectView(next) {
   scene?.focus(next);
+  active('view:top', next === 'top');
   for (const control of all('.camera-button')) control.classList.toggle('active', control.dataset.action === 'view:' + next);
 }
 
@@ -400,6 +409,7 @@ function doAction(action) {
   if (type === 'view' || type === 'focus') {
     setRemoteReadout(false);
     setCameraMenu(false);
+    if (a === 'top') closeSheet();
     if (['chart', 'speed-chart', 'thread-dial'].includes(a)) setDockCollapsed(true);
     return selectView(a);
   }
@@ -407,10 +417,13 @@ function doAction(action) {
   if (type === 'camera-menu') return setCameraMenu(cameraMenu.hidden);
   if (type === 'section') return selectGroup(a);
   if (type === 'tab') {
-    if (station === 'machine' && tab === a && !sheet.hidden) return setDockCollapsed(true);
+    if (station === 'machine' && tab === a && !dock.classList.contains('collapsed')) return setDockCollapsed(true);
     return selectTab(a);
   }
-  if (type === 'collapse') return setDockCollapsed(!dock.classList.contains('collapsed'));
+  if (type === 'collapse') {
+    if (!sheet.hidden) return closeSheet();
+    return setDockCollapsed(false, !wheelSticks.hidden);
+  }
   if (type === 'help') return el('guide').showModal();
   if (type === 'close-help') return el('guide').close();
   if (type === 'show-speed' || type === 'speed' || type === 'spindle') {
@@ -423,7 +436,10 @@ function doAction(action) {
   }
   if (['x', 'z', 'c', 'q', 'tailstock'].includes(type)) {
     selectTab('slides');
-    selectGroup(type === 'z' || type === 'x' ? 'jog' : 'auxiliary');
+    if (type === 'q' || type === 'tailstock') {
+      selectGroup('auxiliary');
+      setDockCollapsed(false, true);
+    }
     return;
   }
   if (type === 'tlock' || type === 'qlock') return result(sim.setLocked(type[0], type[0] === 't' ? !sim.tailLocked : !sim.quillLocked));
@@ -498,24 +514,103 @@ function holdWheel(id, axis, direction) {
   return true;
 }
 
+function stickDirection(axis) {
+  if (axis === 'z') return [1, 0];
+  if (axis === 'x') return [0, 1];
+  const angle = sim.compound * Math.PI / 180;
+  return [-Math.cos(angle), -Math.sin(angle)];
+}
+
+function paintStick(press, fraction) {
+  const { pad, direction, reach } = press;
+  pad.style.setProperty('--stick-x', fraction * reach * direction[0] + 'px');
+  pad.style.setProperty('--stick-y', fraction * reach * direction[1] + 'px');
+  const value = Math.round(fraction * 100);
+  pad.setAttribute('aria-valuenow', value);
+  pad.setAttribute('aria-valuetext', value === 0 ? 'Centered' : Math.abs(value) + '% ' + (value < 0 ? 'negative' : 'positive'));
+}
+
+function stickOffset(press, e) {
+  const [dx, dy] = press.direction;
+  return clamp(((e.clientX - press.cx) * dx + (e.clientY - press.cy) * dy) / press.reach, -1, 1);
+}
+
 function releaseWheel(tap = false) {
   if (!gesture) return;
-  const { timer, axis, direction, held } = gesture;
-  clearTimeout(timer);
+  const press = gesture;
   gesture = null;
-  if (held) sim.jog.axis = null;
-  else if (tap) result(sim.stepWheel(axis, direction));
+  if (press.pad) {
+    const { axis, pad, dragged, tapDirection, id } = press;
+    if (sim.jog.axis === axis) sim.jog.axis = null;
+    delete pad.dataset.dragging;
+    paintStick(press, 0);
+    if (pad.hasPointerCapture(id)) pad.releasePointerCapture(id);
+    if (tap && !dragged && tapDirection) result(sim.stepWheel(axis, tapDirection));
+  } else {
+    clearTimeout(press.timer);
+    if (press.held) sim.jog.axis = null;
+    else if (tap) result(sim.stepWheel(press.axis, press.direction));
+  }
 }
 
 root.addEventListener('pointerdown', e => {
   if (!readout.hidden && !floating.contains(e.target)) setRemoteReadout(false);
   if (!cameraMenu.hidden && !el('camera-menu').contains(e.target)) setCameraMenu(false);
-  if (!sheet.hidden && !dock.contains(e.target) && !floating.contains(e.target)) setDockCollapsed(true);
+  if (!sheet.hidden && !dock.contains(e.target) && !floating.contains(e.target)) closeSheet();
+  if (e.button !== 0) return;
+  const pad = e.target.closest('.stick-pad');
+  if (pad) {
+    if (gesture) return;
+    const axis = pad.parentElement.dataset.wheel;
+    const rect = pad.getBoundingClientRect();
+    const press = {
+      id: e.pointerId, pad, axis, direction: stickDirection(axis),
+      cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2, reach: rect.width * .265,
+      startX: e.clientX, startY: e.clientY, dragged: false, blocked: false,
+    };
+    const offset = stickOffset(press, e);
+    press.tapDirection = Math.abs(offset) > .50 ? Math.sign(offset) : 0;
+    gesture = press;
+    pad.setPointerCapture(e.pointerId);
+    return;
+  }
   const btn = e.target.closest('.jog');
-  if (!btn || e.button !== 0) return;
+  if (!btn) return;
   const [, axis, direction] = btn.dataset.action.split(':');
   if (holdWheel(e.pointerId, axis, Number(direction))) btn.setPointerCapture(e.pointerId);
 });
+
+root.addEventListener('pointermove', e => {
+  const press = gesture;
+  if (!press?.pad || press.id !== e.pointerId) return;
+  if (!press.dragged && Math.hypot(e.clientX - press.startX, e.clientY - press.startY) < 5) return;
+  press.dragged = true;
+  press.pad.dataset.dragging = '';
+  const offset = stickOffset(press, e);
+  const magnitude = clamp((Math.abs(offset) - .19) / .81, 0, 1);
+  paintStick(press, magnitude ? offset : 0);
+  if (!magnitude) {
+    if (sim.jog.axis === press.axis) sim.jog.axis = null;
+    press.blocked = false;
+    return;
+  }
+  const rate = Number(val('jog-rate')) * magnitude ** 2;
+  if (sim.jog.axis === press.axis) {
+    sim.jog.direction = Math.sign(offset);
+    sim.jog.speed = rate;
+  } else if (!press.blocked) {
+    press.blocked = !sim.beginJog(press.axis, Math.sign(offset), rate);
+    if (press.blocked) result(false);
+  }
+});
+
+stickPads.x.style.setProperty('--stick-angle', '90deg');
+stickPads.x.setAttribute('aria-orientation', 'vertical');
+function setCompoundStickAngle() {
+  stickPads.c.style.setProperty('--stick-angle', (sim.compound + 180) + 'deg');
+}
+setCompoundStickAngle();
+
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   root.addEventListener(event, e => {
     if (e.pointerId === gesture?.id) releaseWheel(event === 'pointerup');
@@ -534,8 +629,13 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.key === 'Escape' && !sheet.hidden) {
-    setDockCollapsed(true);
+    closeSheet();
     chosen.get('collapse').focus();
+    return;
+  }
+  if (e.key === 'Escape' && !wheelSticks.hidden) {
+    setDockCollapsed(true);
+    chosen.get('tab:slides').focus();
     return;
   }
   if (e.target.matches?.('input,textarea,select,button') || el('guide').open || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -544,8 +644,14 @@ document.addEventListener('keydown', e => {
   if (key === ' ') { e.preventDefault(); releaseWheel(); sim.halt(); update(performance.now(), true); }
   if (['w', 'a', 's', 'd'].includes(key)) { e.preventDefault(); scene?.movement(key, true); }
   if (item) {
+    const wheel = e.target.closest?.('[data-wheel]')?.dataset.wheel;
     e.preventDefault();
-    if (!e.repeat) holdWheel(e.code, ...item);
+    if (e.repeat) return;
+    if (!wheel) holdWheel(e.code, ...item);
+    else {
+      const projection = stickDirection(wheel)[item[0] === 'z' ? 0 : 1] * item[1];
+      if (Math.abs(projection) > .0001) holdWheel(e.code, wheel, Math.sign(projection));
+    }
   }
 });
 document.addEventListener('keyup', e => {
@@ -582,6 +688,7 @@ el('compound-angle').addEventListener('change', e => {
   }
   sim.compound = clamp(Number(e.target.value), -90, 90);
   e.target.value = sim.compound;
+  setCompoundStickAngle();
   result(true);
 });
 el('move-form').addEventListener('submit', e => {

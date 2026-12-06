@@ -67,6 +67,9 @@ export function createScene(container, sim, ui) {
     'thread-dial': { object: machine.dial, width: .23, height: .345 },
   };
   const camera = new T.PerspectiveCamera(44, 1, .045, 60);
+  const topCamera = new T.OrthographicCamera(-1, 1, 1, -1, .045, 20);
+  topCamera.up.set(0, 0, -1);
+  const activeCamera = () => currentView === 'top' ? topCamera : camera;
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = false;
   controls.minDistance = .43;
@@ -109,6 +112,12 @@ export function createScene(container, sim, ui) {
     camera.aspect = width / height;
     camera.fov = width < 650 ? 49 : 44;
     camera.updateProjectionMatrix();
+    const halfHeight = T.MathUtils.clamp(.61 / camera.aspect, .32, .72) / 2;
+    topCamera.left = -halfHeight * camera.aspect;
+    topCamera.right = halfHeight * camera.aspect;
+    topCamera.top = halfHeight;
+    topCamera.bottom = -halfHeight;
+    topCamera.updateProjectionMatrix();
     if (atPreset && (currentView === 'workshop' || currentView === 'tailstock' || detailViews[currentView])) {
       const { endAt, endView } = pose(currentView);
       if (travel) Object.assign(travel, { endAt, endView });
@@ -167,14 +176,40 @@ export function createScene(container, sim, ui) {
     return { endAt, endView };
   }
 
+  function aimTopCamera() {
+    const tip = sim.tip;
+    const x = C.chuck + tip.z * C.scale - .034;
+    const z = tip.x * C.scale - .038;
+    topCamera.position.set(x, C.center + 1.4, z);
+    topCamera.lookAt(x, C.center, z);
+    topCamera.updateMatrixWorld();
+  }
+
   function focus(which) {
-    if (!homes[which] && !detailViews[which]) return;
+    if (which !== 'top' && !homes[which] && !detailViews[which]) return;
     currentView = which;
     atPreset = true;
     container.dataset.view = which;
+    controls.enabled = which !== 'top';
+    if (which === 'top') {
+      travel = null;
+      moveKeys.clear();
+      topCamera.zoom = 1;
+      topCamera.updateProjectionMatrix();
+      aimTopCamera();
+      return;
+    }
     const { endAt, endView } = pose(which);
     travel = { from: camera.position.clone(), aim: controls.target.clone(), endAt, endView, start: performance.now() };
   }
+
+  renderer.domElement.addEventListener('wheel', e => {
+    if (currentView !== 'top') return;
+    e.preventDefault();
+    const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? container.clientHeight : 1);
+    topCamera.zoom = T.MathUtils.clamp(topCamera.zoom * Math.exp(-delta * .002), .38, 3.2);
+    topCamera.updateProjectionMatrix();
+  }, { passive: false });
 
   const ray = new T.Raycaster();
   const click = new T.Vector2();
@@ -186,7 +221,7 @@ export function createScene(container, sim, ui) {
   const pick = e => {
     const r = renderer.domElement.getBoundingClientRect();
     click.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
-    ray.setFromCamera(click, camera);
+    ray.setFromCamera(click, activeCamera());
     const hits = ray.intersectObjects(scene.children, true);
     for (const { object } of hits) {
       if (!object.material || object.material.transparent) continue;
@@ -225,8 +260,9 @@ export function createScene(container, sim, ui) {
   const renderAnchors = () => {
     const width = container.clientWidth;
     const height = container.clientHeight;
+    const viewer = activeCamera();
     const toScreen = p => {
-      projected.copy(p).project(camera);
+      projected.copy(p).project(viewer);
       return {
         x: (projected.x * .5 + .5) * width, y: (-projected.y * .5 + .5) * height,
         cell: projected.z < 1 && projected.z > -1 && Math.abs(projected.x) < .95 && Math.abs(projected.y) < .9,
@@ -236,7 +272,7 @@ export function createScene(container, sim, ui) {
     const tools = toScreen(cabinet.anchor);
     faceCenter.setFromMatrixPosition(machine.dro.face.matrixWorld);
     normal.set(0, 0, 1).transformDirection(machine.dro.face.matrixWorld);
-    eye.copy(camera.position).sub(faceCenter).normalize();
+    eye.copy(viewer.position).sub(faceCenter).normalize();
     const screen = toScreen(faceCenter);
     edge.set(.553, .271, 0).applyMatrix4(machine.dro.face.matrixWorld);
     const topRight = toScreen(edge);
@@ -273,7 +309,7 @@ export function createScene(container, sim, ui) {
       controls.target.lerpVectors(travel.aim, travel.endAt, t);
       if (t >= 1) travel = null;
     }
-    if (moveKeys.size) {
+    if (moveKeys.size && currentView !== 'top') {
       travel = null;
       atPreset = false;
       camera.getWorldDirection(direction);
@@ -304,7 +340,8 @@ export function createScene(container, sim, ui) {
     controls.target.x = T.MathUtils.clamp(controls.target.x, -12, 12);
     controls.target.z = T.MathUtils.clamp(controls.target.z, -5.4, 12);
     controls.target.y = T.MathUtils.clamp(controls.target.y, .38, 8);
-    renderer.render(scene, camera);
+    if (currentView === 'top') aimTopCamera();
+    renderer.render(scene, activeCamera());
     renderAnchors();
     ui.tick(now);
   }

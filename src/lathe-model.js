@@ -802,6 +802,115 @@ function makeThreadDial(parent) {
   return { dial, rotor };
 }
 
+const carbideFlank = new T.MeshStandardMaterial({ color: 0x575858, metalness: .68, roughness: .37 });
+const carbideLand = new T.MeshStandardMaterial({ color: 0x92908a, metalness: .78, roughness: .26 });
+const chipbreaker = new T.MeshStandardMaterial({ color: 0x5f6062, metalness: .67, roughness: .44 });
+
+function socketHead(parent, x, surface, z, r) {
+  ring(parent, r * .83, r * .12, M.chrome, x, surface, z, 'y');
+  cylinder(parent, r * .72, .0015, M.darkSteel, x, surface + .0004, z, 'y', undefined, 24);
+  cylinder(parent, r * .51, .0012, M.inset, x, surface + .0012, z, 'y', undefined, 6);
+}
+
+function flatToolPlate(parent, outline, top, depth, material) {
+  const face = new T.Shape(outline.map(([x, z]) => new T.Vector2(x, -z)));
+  const geometry = new T.ExtrudeGeometry(face, { depth, bevelEnabled: false });
+  geometry.rotateX(-Math.PI / 2);
+  mesh(parent, geometry, material, 0, top - depth, 0);
+}
+
+function turningInsert(parent, threading, noseRadius) {
+  const vertices = threading ? [[0, 0], [.022, .033], [-.029, .036]] :
+    [[0, 0], [.039, .015], [.036, .054], [-.005, .040]];
+  const corners = vertices.map(([x, z], i) => {
+    const corner = new T.Vector2(x, z);
+    const nearby = index => new T.Vector2(...vertices[index]).sub(corner).setLength(i === 0 ? noseRadius : .0024).add(corner);
+    return [nearby((i + vertices.length - 1) % vertices.length), corner, nearby((i + 1) % vertices.length)];
+  });
+  const outline = corners.flatMap(([from, at, to]) => new T.QuadraticBezierCurve(from, at, to).getPoints(5));
+  const nose = outline.reduce((a, b) => b.y < a.y ? b : a);
+  const origin = nose.clone();
+  const points = outline.map(point => point.sub(origin));
+  const center = points.reduce((sum, point) => sum.add(point), new T.Vector2()).multiplyScalar(1 / points.length);
+  const profiles = [[.89, -.014], [.96, -.0023], [1, 0], [.88, 0], [.67, -.0037], [.42, -.0020], [0, -.0020]];
+  // Keep the outer edge of the honed land at the simulation's point of contact.
+  const levels = profiles.map(([scale, h]) => points.map(p => [
+    center.x + (p.x - center.x) * scale, h,
+    center.y + (p.y - center.y) * scale,
+  ]));
+  const positions = [];
+  const geometry = new T.BufferGeometry();
+  for (let level = 1; level < levels.length; level++) {
+    const lower = levels[level - 1], upper = levels[level];
+    const start = positions.length / 3;
+    for (let i = 0; i < points.length; i++) {
+      const j = (i + 1) % points.length;
+      positions.push(...lower[i], ...upper[i], ...lower[j]);
+      if (level < levels.length - 1) positions.push(...lower[j], ...upper[i], ...upper[j]);
+    }
+    geometry.addGroup(start, positions.length / 3 - start, level === 1 ? 0 : level < 4 ? 1 : 2);
+  }
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  mesh(parent, geometry, [carbideFlank, carbideLand, chipbreaker], 0, C.center, 0);
+}
+
+function quickChangeToolpost(toolRoot) {
+  const post = target(group(toolRoot, .19, 2.727, .214), 'tools', 'Dorian wedge-lock toolpost');
+  box(post, .268, .216, .234, M.steel, 0, 0, 0, .009);
+  box(post, .07, .152, .175, M.darkSteel, -.144, -.003, -.024, .006);
+  cylinder(post, .105, .079, M.black, 0, .146, 0);
+  cylinder(post, .083, .008, M.darkSteel, 0, .187, 0);
+  cylinder(post, .062, .011, M.steel, 0, .195, 0);
+  cylinder(post, .051, .037, M.darkSteel, 0, .215, 0, 'y', undefined, 6);
+  mesh(post, new T.SphereGeometry(.028, 20, 12).toNonIndexed(), M.steel, 0, .231, 0);
+  line(post, [[.068, .156, .005], [.19, .156, .024], [.33, .156, .041]], .015, M.darkSteel);
+  const grip = cylinder(post, .028, .121, M.black, .38, .156, .047, 'x', .023, 24);
+  grip.rotation.y = -.12;
+  textDecal(post, 'DORIAN', .169, .054, .006, -.009, .118, { bg: '#c4a43d', color: '#422d19', weight: '900' });
+
+  const holder = group(post, -.156, -.003, -.055);
+  box(holder, .125, .077, .208, M.black, 0, .025, 0, .004);
+  box(holder, .122, .045, .207, M.black, 0, .098, 0, .003);
+  box(holder, .032, .062, .207, M.black, .047, .064, 0, .003);
+  for (const z of [-.081, -.029, .027, .080]) socketHead(holder, -.029, .1205, z, .012);
+  textDecal(holder, 'DORIAN', .040, .014, .021, .121, -.063, { color: '#9c9c91', rx: -Math.PI / 2 });
+  const adjuster = group(holder, .022, .121, .018);
+  cylinder(adjuster, .036, .014, M.darkSteel, 0, .010, 0, 'y', undefined, 48);
+  for (let tooth = 0; tooth < 36; tooth++) {
+    const angle = tooth * Math.PI / 18;
+    const rib = box(adjuster, .0021, .011, .0021, M.steel, Math.sin(angle) * .0355, .010, Math.cos(angle) * .0355, 0);
+    rib.rotation.y = angle;
+  }
+  cylinder(adjuster, .027, .006, M.chrome, 0, .020, 0);
+  cylinder(adjuster, .024, .021, M.steel, 0, .0325, 0, 'y', undefined, 6);
+  cylinder(adjuster, .0125, .062, M.darkSteel, 0, .071, 0);
+  const thread = Array.from({ length: 85 }, (_, index) => {
+    const turn = index * Math.PI / 6;
+    return [Math.cos(turn) * .0127, .044 + index * .00065, Math.sin(turn) * .0127];
+  });
+  line(adjuster, thread, .0011, M.steel);
+  socketHead(adjuster, 0, .102, 0, .0123);
+  batch(post);
+}
+
+function indexableTool(item, definition) {
+  if (definition.type === 'part' || definition.type === 'groove') {
+    const width = definition.width * C.scale;
+    box(item, .031, .034, .196, M.darkSteel, .038, C.center - .020, .143, .003);
+    box(item, width, .023, .110, M.darkSteel, 0, C.center - .016, .071, .0015);
+    box(item, width, .010, .021, carbideLand, 0, C.center - .005, .0105, .001);
+    return;
+  }
+  const threading = definition.type === 'thread';
+  flatToolPlate(item, [[-.006, .027], [.019, .015], [.053, .037], [.066, .087], [.066, .253], [.009, .253], [.009, .072], [-.013, .045]],
+    C.center - .012, .030, M.darkSteel);
+  turningInsert(item, threading, definition.nose * C.scale);
+  const clampX = threading ? -.004 : .019;
+  box(item, .016, .007, .042, M.black, clampX, C.center + .001, .047, .0025).rotation.y = threading ? -.12 : .14;
+  socketHead(item, clampX, C.center + .0045, .052, .0055);
+}
+
 function buildCarriage(scene) {
   const carriage = group(scene, C.chuck, 0, 0);
   const cast = group(carriage);
@@ -847,31 +956,15 @@ function buildCarriage(scene) {
   cylinder(compound, .077, .051, M.steel, .522, .096, 0, 'x');
   const compoundWheel = wheel(compound, .614, .096, 0, .117, 'c', 'Compound handwheel', false, 'x');
   const toolRoot = group(carriage);
-  const post = target(group(toolRoot, .19, 2.727, .214), 'tools', 'Dorian wedge-lock toolpost');
-  box(post, .268, .216, .234, M.steel, 0, 0, 0, .015);
-  box(post, .045, .17, .195, M.black, -.155, 0, -.03, .008);
-  cylinder(post, .103, .086, M.black, 0, .133, 0);
-  bolt(post, 0, .191, 0, 'y', .044);
-  line(post, [[.035, .16, .006], [.17, .16, .024], [.32, .16, .041], [.425, .16, .048]], .022, M.darkSteel);
-  mesh(post, new T.SphereGeometry(.053, 20, 12).toNonIndexed(), M.orange, .436, .16, .049);
-  const toolHolder = group(post, -.139, -.003, -.086);
-  box(toolHolder, .144, .11, .167, M.black, 0, .008, 0, .007);
-  for (let i = 0; i < 3; i++) bolt(toolHolder, 0, .071, -.054 + i * .055, 'y', .012);
-  bolt(toolHolder, -.032, .087, .068, 'y', .019);
-  textDecal(post, 'DORIAN', .194, .064, .007, -.009, .12, { bg: '#dcb94a', color: '#712b20', weight: '900' });
+  quickChangeToolpost(toolRoot);
   const toolMeshes = {};
   for (const [key, definition] of Object.entries(TOOLS)) {
     if (definition.type === 'drill') continue;
     const item = group(toolRoot);
     if (definition.type === 'bore') {
       cylinder(item, .021, .38, M.darkSteel, -.041, C.center, .039, 'x');
-      box(item, .045, .028, .055, M.gold, -.228, C.center, .042, .004);
-    } else {
-      box(item, .092, .043, .238, M.darkSteel, .053, C.center - .014, .117, .008);
-      const insert = box(item, definition.type === 'part' || definition.type === 'groove' ? .018 : .059, .016, .063, M.gold, .008, C.center + .011, .032, .004);
-      insert.rotation.y = definition.type === 'thread' ? .77 : .42;
-      bolt(item, .015, C.center + .023, .045, 'y', .008);
-    }
+      box(item, .045, .028, .055, carbideFlank, -.228, C.center, .042, .004);
+    } else indexableTool(item, definition);
     batch(item);
     toolMeshes[key] = item;
   }

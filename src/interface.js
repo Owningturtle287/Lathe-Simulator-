@@ -5,6 +5,7 @@ const symbols = {
   box: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-12 4h6"/>',
   part: '<path d="M4 8h4V5h8v3h4v8h-4v3H8v-3H4zm4 0v8m8-8v8"/>',
   focus: '<path d="M9 4H4v5m11-5h5v5m0 6v5h-5M4 15v5h5"/><circle cx="12" cy="12" r="3"/>',
+  top: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 12h8m-4-4v8"/>',
   orbit: '<circle cx="12" cy="12" r="4"/><path d="M7 4c8-6 18 8 12 14M5 20c-5-5-4-13 2-16M5 20h5m-5 0v-5"/>',
   back: '<path d="M6 7H3v-3m0 3a9 9 0 1 1 .5 10"/>',
   dro: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 10h6m-6 4h6m4-4h2m-2 4h2"/>',
@@ -41,6 +42,13 @@ const wheelControls = rows => rows.map(([axis, title, summary, minus, plus]) =>
   button(minus, 'jog:' + axis + ':-1', 'mini jog') + button(plus, 'jog:' + axis + ':1', 'mini jog') +
   button('Lock', 'lock:' + axis, 'mini lock') + '</div></div>').join('');
 
+const wheelSticks = axes.slice(0, 3).map(([axis, title, summary, minus, plus]) =>
+  '<div class="wheel-stick" data-wheel="' + axis + '">' +
+  '<div class="stick-pad" role="slider" tabindex="0" aria-label="' + title + ' handwheel" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Centered" aria-describedby="stick-help" title="' + title + ' · Tap an end for one increment">' +
+  '<div class="stick-track"><span>‹</span><span>›</span></div><span class="stick-puck"></span></div>' +
+  '<span class="stick-name"><b>' + summary + '</b>' + title + '</span>' +
+  '<span class="visually-hidden">' + minus + ' / ' + plus + '</span></div>').join('');
+
 export function layout() {
   return `
 <header class="mast">
@@ -57,6 +65,11 @@ export function layout() {
 <main class="workspace">
   <section id="viewport" class="viewport" aria-label="3D workshop">
     <div class="scene-status" id="scene-loading" role="status"><span></span> Setting up the workshop</div>
+    ${button(icon('top', 17) + '<span>Top view</span>', 'view:top', 'top-view', 'aria-pressed="false" title="Snap directly above the cutting tip"')}
+    <div class="wheel-sticks" id="wheel-sticks" role="group" aria-label="Handwheel joysticks" hidden>
+      <span class="visually-hidden" id="stick-help">Tap a direction for one increment or drag to jog. Use the arrow keys while focused.</span>
+      ${wheelSticks}
+    </div>
     <aside class="floating-dro" id="float-dro" hidden aria-label="Remote readout">
       ${button(icon('dro', 16) + '<span>Readout</span>' + icon('chevron', 14), 'remote-dro', 'dro-toggle', 'aria-expanded="false" aria-controls="remote-dro-body"')}
       <div id="remote-dro-body" class="remote-dro-body" hidden>
@@ -230,7 +243,7 @@ export function layout() {
 <dialog id="guide" aria-labelledby="guide-title">
   <div class="guide-content"><button class="icon-button guide-close" type="button" data-action="close-help" aria-label="Close guide">${icon('x')}</button>
     <p class="label">WORKSHOP GUIDE</p><h2 id="guide-title">Make a first cut</h2>
-    <ol><li>Choose round stock at the parts table and select a turning tool in the drawer.</li><li>In Handwheels, jog the carriage to the end of the stock with the cutter clear. Use Cutting view to see the tip.</li><li>Select a speed and forward rotation. Move the cross-slide inward a little, then jog the carriage toward the chuck or engage a fine longitudinal feed.</li><li>Stop the spindle, then unload to the parts table. There you can inspect dimensions and download the geometry.</li></ol>
+    <ol><li>Choose round stock at the parts table and select a turning tool in the drawer.</li><li>In Handwheels, jog the carriage to the end of the stock with the cutter clear. Use Top view to see the cutting edge from directly above. Tap the end of a joystick for a single increment or drag it to feed. Open Handwheel settings for hold speed, axis locks and exact positions.</li><li>Select a speed and forward rotation. Move the cross-slide inward a little, then jog the carriage toward the chuck or engage a fine longitudinal feed.</li><li>Stop the spindle, then unload to the parts table. There you can inspect dimensions and download the geometry.</li></ol>
     <div class="guide-keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move view</span><span><kbd>↑</kbd><kbd>↓</kbd> Cross-slide</span><span><kbd>←</kbd><kbd>→</kbd> Carriage</span><span><kbd>Space</kbd> Stop</span></div>
     <p class="quiet">Machine directions and material removal are simulated. Use qualified hands-on training before operating a physical lathe.</p>
     ${button('Toggle workshop sound', 'sound', 'secondary wide')}

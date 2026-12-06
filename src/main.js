@@ -165,13 +165,17 @@ function selectView(next) {
 
 function fieldOptions(range, mode, current) {
   const matches = GEARBOX[range].filter(o => o.mode === mode);
-  const formatted = matches.map(o => {
+  const options = entries => entries.map(o => {
     let label;
     if (o.mode === 'thread') label = o.value + (o.unit === 'TPI' ? ' TPI' : ' mm');
     else label = sim.units === 'mm' ? Number(o.mm.toPrecision(2)) + ' mm/rev' : o.value.toFixed(4).replace(/0+$/, '') + ' in/rev';
     return '<option value="' + o.code + '"' + (o.code === current ? ' selected' : '') + '>' + label + ' · ' + o.code + '</option>';
-  });
-  return '<option value=""' + (!matches.some(o => o.code === current) ? ' selected' : '') + '>Select ' + (mode === 'thread' ? 'pitch' : 'feed') + '</option>' + formatted.join('');
+  }).join('');
+  const items = mode === 'thread' ?
+    '<optgroup label="Inch threads (TPI)">' + options(matches.filter(o => o.unit === 'TPI')) + '</optgroup>' +
+    '<optgroup label="Metric threads (mm pitch)">' + options(matches.filter(o => o.unit === 'mm pitch')) + '</optgroup>' :
+    options(matches);
+  return '<option value=""' + (!matches.some(o => o.code === current) ? ' selected' : '') + '>Select ' + (mode === 'thread' ? 'pitch' : 'feed') + '</option>' + items;
 }
 
 function updateData() {
@@ -396,6 +400,7 @@ function doAction(action) {
   if (type === 'view' || type === 'focus') {
     setRemoteReadout(false);
     setCameraMenu(false);
+    if (['chart', 'speed-chart', 'thread-dial'].includes(a)) setDockCollapsed(true);
     return selectView(a);
   }
   if (type === 'remote-dro') return setRemoteReadout(readout.hidden);

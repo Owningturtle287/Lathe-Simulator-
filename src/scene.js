@@ -14,7 +14,6 @@ const homes = {
   tools: { view: [5.17, 3.48, 3.8], at: [4.87, 1.18, .10] },
   rear: { view: [-5.55, 5.53, -4.48], at: [-.9, 2.26, -.33] },
   tailstock: { view: [3.23, 4.06, 3.3], at: [1.45, 2.63, .05] },
-  dro: { view: [-1.95, 4.8, 2.44], at: [-2.35, 4.15, -.08] },
 };
 
 export function createScene(container, sim, ui) {
@@ -61,6 +60,12 @@ export function createScene(container, sim, ui) {
   const { table, cabinet } = buildWorkshop(scene);
   const machine = buildLathe(scene);
   const updateStock = stockView(scene, table.finished);
+  const detailViews = {
+    dro: { object: machine.dro.face, width: 1.24, height: .65 },
+    chart: { object: machine.chart, width: .887, height: .54 },
+    'speed-chart': { object: machine.speedChart, width: 1.35, height: .27 },
+    'thread-dial': { object: machine.dial, width: .23, height: .345 },
+  };
   const camera = new T.PerspectiveCamera(44, 1, .045, 60);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = false;
@@ -104,7 +109,7 @@ export function createScene(container, sim, ui) {
     camera.aspect = width / height;
     camera.fov = width < 650 ? 49 : 44;
     camera.updateProjectionMatrix();
-    if (atPreset && currentView === 'workshop') {
+    if (atPreset && (currentView === 'workshop' || detailViews[currentView])) {
       const { endAt, endView } = pose(currentView);
       if (travel) Object.assign(travel, { endAt, endView });
       else {
@@ -120,6 +125,19 @@ export function createScene(container, sim, ui) {
   resize();
 
   function pose(which) {
+    const detail = detailViews[which];
+    if (detail) {
+      const { object, width, height } = detail;
+      object.updateWorldMatrix(true, false);
+      const endAt = object.getWorldPosition(new T.Vector3());
+      const direction = new T.Vector3(0, 0, 1).transformDirection(object.matrixWorld);
+      if (which === 'speed-chart') direction.set(.055, .89, .455).normalize();
+      if (which === 'thread-dial') endAt.x = C.chuck + sim.position.z * C.scale + object.position.x;
+      const halfFov = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+      const distance = 1.26 * Math.max(height / 2 / halfFov, width / 2 / (halfFov * camera.aspect));
+      const endView = endAt.clone().addScaledVector(direction, Math.max(.52, distance));
+      return { endAt, endView };
+    }
     const home = homes[which];
     const endAt = new T.Vector3().fromArray(home.at);
     const endView = new T.Vector3().fromArray(home.view);
@@ -147,7 +165,7 @@ export function createScene(container, sim, ui) {
   }
 
   function focus(which) {
-    if (!homes[which]) return;
+    if (!homes[which] && !detailViews[which]) return;
     currentView = which;
     atPreset = true;
     container.dataset.view = which;

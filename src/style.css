@@ -70,7 +70,7 @@ button:disabled { opacity: .5; cursor: default; }
 .camera-menu { position: relative; }
 .camera-toggle { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 30px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--accent-strong); font-size: 11px; font-weight: 710; }
 .camera-toggle:hover, .camera-toggle[aria-expanded="true"] { background: var(--accent-wash); }
-.view-strip { display: grid; gap: 3px; position: absolute; right: 0; bottom: calc(100% + 10px); min-width: 124px; padding: 5px; border: 1px solid #cbd8d1; border-radius: 8px; background: var(--paper); box-shadow: var(--shadow); }
+.view-strip { display: grid; gap: 3px; position: absolute; right: 0; bottom: calc(100% + 10px); min-width: 124px; max-height: calc(100dvh - 100px); overflow: auto; padding: 5px; border: 1px solid #cbd8d1; border-radius: 8px; background: var(--paper); box-shadow: var(--shadow); }
 .camera-button { display: flex; align-items: center; gap: 7px; padding: 5px 8px; min-height: 32px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #35474a; font-size: 12px; font-weight: 670; white-space: nowrap; }
 .camera-button:hover, .camera-button.active { color: var(--accent-strong); background: var(--accent-wash); border-color: #c7dad1; }
 .camera-button svg { width: 15px; height: 15px; }
@@ -128,6 +128,8 @@ select { cursor: pointer; }
 input { font-variant-numeric: tabular-nums; }
 .inline-field select, .inline-field input { width: min(62%, 180px); }
 #compound-angle, #dro-tool { width: 68px; }
+#gear-set, #thread-choice { font-size: max(13px, 1em); }
+.inline-field .small-icon { flex: 0 0 28px; }
 .paired { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .inline-field + .paired, .below { margin-top: 5px; }
 .mini, .indicator, .switch, .secondary, .primary { min-height: 28px; padding: 4px 6px; border: 1px solid #cbd8d1; border-radius: 5px; background: var(--control); color: var(--ink); font-size: 10px; font-weight: 680; line-height: 1.1; }

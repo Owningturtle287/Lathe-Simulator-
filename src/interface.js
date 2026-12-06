@@ -86,6 +86,7 @@ export function layout() {
             ${button(icon('orbit') + '<span>Workshop</span>', 'view:workshop', 'camera-button active')}
             ${button(icon('focus') + '<span>Cutting</span>', 'view:cutting', 'camera-button')}
             ${button(icon('machine') + '<span>Gearbox</span>', 'view:gearbox', 'camera-button')}
+            ${button(icon('focus') + '<span>Gear chart</span>', 'view:chart', 'camera-button')}
             ${button(icon('cross') + '<span>Apron</span>', 'view:apron', 'camera-button')}
             ${button(icon('back') + '<span>Rear</span>', 'view:rear', 'camera-button')}
           </div>
@@ -111,7 +112,7 @@ export function layout() {
             ${button('■ &nbsp; Stop', 'spin:0', 'stop active')}
             ${button('Forward', 'spin:1')}
           </div>
-          <div class="inline-field"><label for="rpm-choice">Geared speed</label><select id="rpm-choice">${options(SPEEDS.flatMap((row, r) => row.map((rpm, c) => [r + ',' + c, rpm + ' rpm'])).sort((a, b) => parseInt(a[1], 10) - parseInt(b[1], 10)), '2,1')}</select></div>
+          <div class="inline-field"><label for="rpm-choice">Geared speed</label><select id="rpm-choice">${options(SPEEDS.flatMap((row, r) => row.map((rpm, c) => [r + ',' + c, rpm + ' rpm'])).sort((a, b) => parseInt(a[1], 10) - parseInt(b[1], 10)), '2,1')}</select>${button(icon('focus', 15), 'focus:speed-chart', 'small-icon', 'aria-label="Frame speed plate" title="Frame speed plate"')}</div>
         </section>
         <section class="control-section" data-group="power-feed">
           ${groupTitle('Power feed')}
@@ -166,7 +167,7 @@ export function layout() {
       </div>
       <div data-panel="setup" class="panel" hidden>
         <section class="control-section" data-group="gears">
-          ${groupTitle('Change gears')}
+          ${groupTitle('Change gears', button(icon('focus', 15), 'focus:chart', 'small-icon', 'aria-label="Frame gear chart" title="Frame gear chart"'))}
           <div class="inline-field"><label for="gear-set">Gear arrangement</label><select id="gear-set"><option value="F">F · fine</option><option value="G">G · coarse</option></select></div>
           <div class="fields selectors">
             <label>Range<select id="gear-a">${options([...'ABC'].map(v => [v, v]), 'A')}</select></label>
@@ -175,7 +176,7 @@ export function layout() {
             <label>Drive<select id="gear-w">${options([...'WXY'].map(v => [v, v]), 'X')}</select></label>
           </div>
           <div class="inline-field"><label for="thread-choice">Thread pitch</label><select id="thread-choice"></select></div>
-          <div class="paired"><span class="mini indicator">Thread dial <output id="thread-dial">1</output></span>${button('Engage half nut', 'thread', 'primary compact')}</div>
+          <div class="paired"><span class="mini indicator">Thread dial <output id="thread-dial">1</output>${button(icon('focus', 15), 'focus:thread-dial', 'small-icon', 'aria-label="Frame threading dial" title="Frame threading dial"')}</span>${button('Engage half nut', 'thread', 'primary compact')}</div>
         </section>
         <section class="control-section" data-group="dro-settings">
           ${groupTitle('Newall readout', button(icon('focus', 16), 'focus:dro', 'small-icon', 'aria-label="Frame readout"'))}

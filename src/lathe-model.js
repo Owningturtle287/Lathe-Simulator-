@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { GEARBOX, SPEEDS, TOOLS } from './machine-data.js';
+import { GEARBOX, SPEEDS, TOOLS, inchDialMarks } from './machine-data.js';
 import { M, batch, bolt, boltGrid, box, canvasTex, contact, cylinder, decal, group, line, mesh, ring, target, textDecal } from './geometry.js';
 
 export const C = { scale: .0032, chuck: -1.23, center: 2.84 };
@@ -16,7 +16,7 @@ function graduatedBand(parent, radius, width, position, divisions, interval, ste
       ctx.fillStyle = brushed;
       ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = '#333b39';
-      ctx.font = '32px Arial';
+      ctx.font = divisions === 8 ? '600 61px Arial' : '32px Arial';
       ctx.textAlign = 'center';
       for (let tick = 0; tick < divisions; tick++) {
         const x = tick * w / divisions;
@@ -24,8 +24,9 @@ function graduatedBand(parent, radius, width, position, divisions, interval, ste
         ctx.fillRect(x, 2, major ? 2 : 1, major ? 46 : tick % (interval / 2) === 0 ? 34 : 22);
         if (!major) continue;
         const text = divisions === 8 ? String((tick + 4) % 8 + 1) : tick ? (tick / interval * step).toFixed(2).slice(1) : '0';
-        ctx.fillText(text, x, 88);
-        if (!tick) ctx.fillText(text, w, 88);
+        const baseline = divisions === 8 ? 82 : 88;
+        ctx.fillText(text, x, baseline);
+        if (!tick) ctx.fillText(text, w, baseline);
       }
     });
     dialMaterials.set(key, [new T.MeshStandardMaterial({ map, metalness: .31, roughness: .28 }), M.chrome, M.chrome]);
@@ -91,7 +92,8 @@ function knob(parent, x, y, z, radius, action, label, numbered = false) {
   ring(moving, r * .86, .0035, M.darkSteel, 0, 0, length - .001);
   if (numbered) {
     graduatedBand(moving, r * .964, .031, .039, 8, 1, 1);
-    cylinder(moving, .012, .004, M.steel, 0, 0, length + .003, 'z', undefined, 6);
+    cylinder(moving, .012, .006, M.steel, -.024, -.022, length + .003, 'z', undefined, 20);
+    cylinder(moving, .0074, .002, M.inset, -.024, -.022, length + .0065, 'z', undefined, 6);
   } else {
     const marker = cylinder(moving, r * .115, .004, M.cream, 0, r * .958, .035, 'y', undefined, 16);
     marker.rotation.x = .18;
@@ -181,41 +183,88 @@ function bedAssembly(scene) {
   return brake;
 }
 
-function drawGearPlate(ctx, w, h) {
-  const cream = '#eceae1';
-  ctx.fillStyle = '#202323'; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = cream;
-  ctx.strokeStyle = cream;
-  ctx.lineWidth = 4;
-  for (const y of [12, 517, 984]) {
-    ctx.beginPath(); ctx.moveTo(16, y); ctx.lineTo(w - 16, y); ctx.stroke();
+const inchFractions = { .25: '¼', .5: '½', .75: '¾', .875: '⅞' };
+function fractionalPitch(value) {
+  return Number.isInteger(value) ? String(value) : Math.floor(value) + inchFractions[value % 1];
+}
+
+function screwSymbol(c, x, y, size) {
+  c.save();
+  c.translate(x, y);
+  c.scale(size / 100, size / 100);
+  c.strokeRect(0, 0, 25, 36);
+  c.beginPath();
+  c.moveTo(25, 0);
+  for (let i = 0; i < 5; i++) {
+    c.lineTo(33 + i * 13, 0);
+    c.lineTo(40 + i * 13, 36);
+    c.lineTo(33 + i * 13, 36);
+    c.lineTo(28 + i * 13, 0);
   }
-  ctx.beginPath(); ctx.moveTo(w / 2, 19); ctx.lineTo(w / 2, 977); ctx.stroke();
-  const column = (entries, label, x, y, lineHeight, metric = false) => {
-    ctx.font = '700 32px Arial';
-    ctx.fillText(label, x + 17, y);
-    ctx.font = '600 23px Arial';
+  c.stroke();
+  c.restore();
+}
+
+function drawGearPlate(ctx, width, height) {
+  const w = 1536, h = 1000;
+  ctx.scale(width / w, height / h);
+  ctx.fillStyle = '#171a1a';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = ctx.strokeStyle = '#f6f4e9';
+  const rule = (x1, y1, x2, y2, thickness = 4) => {
+    ctx.lineWidth = thickness;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  };
+  for (const y of [13, 514, 984]) {
+    rule(16, y, w / 2 - 12, y, 7);
+    rule(w / 2 + 12, y, w - 16, y, 7);
+  }
+  rule(w / 2, 95, w / 2, 498);
+  rule(w / 2, 583, w / 2, 970);
+  const column = (entries, mark, left, y, stride, format, width) => {
+    ctx.font = '600 37px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(mark, left + width * .47, y);
+    ctx.font = '600 25px Arial';
     entries.forEach((entry, index) => {
-      const value = entry.mode === 'thread' ? entry.value : metric ? Number(entry.mm.toPrecision(2)) : entry.value;
-      const row = y + 29 + index * lineHeight;
-      ctx.fillText(String(value).replace(/^0\./, '.'), x, row);
-      ctx.fillText(entry.code, x + 81, row);
+      const row = y + 28 + index * stride;
+      ctx.textAlign = 'right';
+      ctx.fillText(format(entry, index), left + width * .33, row);
+      ctx.textAlign = 'left';
+      ctx.fillText(entry.code, left + width * .44, row);
     });
   };
+  const listedMetricFeeds = {
+    F: ['.03', '.04', '.05', '.06', '.08', '.09', '.1', '.12', '.16', '.2', '.25', '.3', '.4', '.5'],
+    G: ['.12', '.16', '.2', '.25', '.3', '.4', '.5', '.6', '.8', '1', '1.2', '1.5', '1.8', '2.0'],
+  };
   for (const [index, unit] of ['TPI', 'mm pitch'].entries()) {
-    const left = 28 + index * w / 2;
-    ctx.font = '700 39px Arial';
-    ctx.fillText(index ? 'THREAD   mm' : 'THREAD   ins', left + 196, 66);
+    const left = 24 + index * w / 2;
+    ctx.textAlign = 'left';
+    ctx.font = '600 40px Arial';
+    ctx.lineWidth = 4;
+    screwSymbol(ctx, left + 257, 38, 105);
+    ctx.fillText(index ? 'mm' : 'ins', left + 377, 71);
     const fine = GEARBOX.F.filter(option => option.unit === unit);
     const coarse = GEARBOX.G.filter(option => option.unit === unit);
-    column(fine.slice(0, 15), 'F', left, 108, 25);
-    column(fine.slice(15), 'F', left + 244, 108, 25);
-    column(coarse, 'G', left + 488, 108, 25);
-    ctx.font = '700 39px Arial';
-    ctx.fillText(index ? 'FEED   mm / rev' : 'FEED   ins / rev', left + 174, 578);
-    const feed = range => GEARBOX[range].filter(option => option.mode === 'feed');
-    column(feed('F'), 'F', left + 44, 622, 24, index !== 0);
-    column(feed('G'), 'G', left + 390, 622, 24, index !== 0);
+    const pitch = entry => index ? String(entry.value).replace(/^0\./, '.') : fractionalPitch(entry.value);
+    column(fine.slice(0, 15), 'F', left, 125, 24.7, pitch, 236);
+    column(fine.slice(15), 'F', left + 237, 125, 24.7, pitch, 236);
+    column(coarse, 'G', left + 474, 125, 24.7, pitch, 236);
+    for (const x of [237, 474]) rule(left + x, 100, left + x, 497);
+
+    ctx.font = '600 37px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(index ? 'FEED   mm / rev' : 'FEED   ins / rev', left + 354, 568);
+    for (const [i, range] of ['F', 'G'].entries()) {
+      const feed = GEARBOX[range].filter(option => option.mode === 'feed');
+      column(feed, range, left + i * 356 + 25, 615, 24.7, (entry, row) =>
+        index ? listedMetricFeeds[range][row] : entry.value.toFixed(entry.value * 1000 % 1 ? 4 : 3).slice(1), 310);
+    }
+    rule(left + 354, 587, left + 354, 970);
   }
 }
 
@@ -244,16 +293,27 @@ function gearLayout(parent, x, y, z) {
 }
 
 function speedPlate(c, w, h) {
-  c.fillStyle = '#181c1d'; c.fillRect(0, 0, w, h);
-  c.fillStyle = '#eee7d7'; c.strokeStyle = '#dad4c3';
-  c.font = '700 41px Arial'; c.fillText('SPINDLE   r/min', 36, 51);
+  c.fillStyle = '#181c1d';
+  c.fillRect(0, 0, w, h);
+  c.scale(w / 1000, h / 220);
+  c.fillStyle = c.strokeStyle = '#f3eddf';
+  c.font = '600 29px Arial';
+  c.fillText('SPINDLE  r/min', 692, 37);
   c.textAlign = 'center';
+  c.lineWidth = 2;
   for (const [row, values] of SPEEDS.entries()) {
-    const y = 64 + row * 48;
+    const y = 52 + row * 47;
+    const elbow = 89 + row * 102;
+    c.beginPath();
+    c.moveTo(elbow - 35, 215);
+    c.lineTo(elbow, y + 23);
+    c.lineTo(443, y + 23);
+    c.stroke();
+    c.font = '600 36px Arial';
     for (const [col, rpm] of values.entries()) {
-      const x = 197 + col * 139;
-      c.strokeRect(x, y, 139, 48);
-      c.fillText(String(rpm), x + 68, y + 40);
+      const x = 443 + col * 135;
+      c.strokeRect(x, y, 135, 47);
+      c.fillText(String(rpm), x + 67.5, y + 35);
     }
   }
 }
@@ -304,8 +364,9 @@ function buildHeadstock(scene) {
   batch(body);
 
   gearLayout(scene, -3.155, 2.595, plateFace + .003);
-  decal(scene, .839, .517, canvasTex(1536, 1000, drawGearPlate), -2.239, 2.661, plateFace + .006);
-  decal(scene, 1.361, .254, canvasTex(768, 229, speedPlate), -2.409, 3.387, .434, -Math.PI / 2);
+  const chart = decal(scene, .887, .540, canvasTex(3072, 2000, drawGearPlate), -2.254, 2.667, plateFace + .006);
+  const speedChart = decal(scene, 1.341, .257, canvasTex(1536, 358, speedPlate), -2.409, 3.387, .457, -Math.PI / 2);
+  chart.material.toneMapped = speedChart.material.toneMapped = false;
   for (const [x, label] of [[-2.852, 'A   B   C'], [-2.414, 'R   S   T'], [-1.981, 'W   X   Y']])
     textDecal(scene, label, .302, .046, x, 2.303, plateFace + .008, { size: .66 });
   textDecal(scene, '▼', .032, .032, -2.81, 2.089, plateFace + .008, { size: .82 });
@@ -347,45 +408,115 @@ function buildHeadstock(scene) {
   cylinder(emergency, .030, .027, M.red, 0, 0, .021, 'z');
   const mushroom = cylinder(emergency, .049, .028, M.red, 0, 0, .050, 'z', .042);
 
-  return { speedA, speedB, feedDir, selectorA, selectorR, selectorW, selectorN, iso, coolant, mushroom };
+  return { chart, speedChart, speedA, speedB, feedDir, selectorA, selectorR, selectorW, selectorN, iso, coolant, mushroom };
+}
+
+const guardHinge = { x: -1.618, height: .19, z: -.74, open: -1.58 };
+const guardArc = { outer: .575, inner: .541, start: -.33, end: Math.PI + .14, width: .609 };
+
+function guardPoint(x, angle, radius = guardArc.outer) {
+  return [x, Math.sin(angle) * radius - guardHinge.height, Math.cos(angle) * radius - guardHinge.z];
+}
+
+function guardPlacard(parent, x, angle, width, height, draw) {
+  const geometry = new T.PlaneGeometry(width, height, 1, 12);
+  const position = geometry.getAttribute('position');
+  for (let i = 0; i < position.count; i++) {
+    const theta = angle + position.getY(i) / guardArc.outer;
+    position.setXYZ(i, ...guardPoint(x + position.getX(i), theta, guardArc.outer + .0018));
+  }
+  geometry.computeVertexNormals();
+  const map = canvasTex(768, Math.round(768 * height / width), draw);
+  mesh(parent, geometry, new T.MeshBasicMaterial({ map, toneMapped: false }), 0, 0, 0, false);
 }
 
 function arcGuard(guard) {
   const path = new T.Shape();
-  const from = -.31;
-  const to = Math.PI + .33;
-  for (let i = 0; i <= 68; i++) {
-    const a = from + (to - from) * i / 68;
-    const y = Math.sin(a) * .574;
-    const z = Math.cos(a) * .574;
-    if (!i) path.moveTo(z, y); else path.lineTo(z, y);
+  const { outer, inner, width, start, end } = guardArc;
+  for (let i = 0; i <= 80; i++) {
+    const [, y, z] = guardPoint(0, start + (end - start) * i / 80, outer);
+    if (!i) path.moveTo(-z, y); else path.lineTo(-z, y);
   }
-  for (let i = 68; i >= 0; i--) {
-    const a = from + (to - from) * i / 68;
-    path.lineTo(Math.cos(a) * .538, Math.sin(a) * .538);
+  for (let i = 80; i >= 0; i--) {
+    const [, y, z] = guardPoint(0, start + (end - start) * i / 80, inner);
+    path.lineTo(-z, y);
   }
   path.closePath();
-  const shape = new T.ExtrudeGeometry(path, { depth: .535, bevelEnabled: false });
-  const outer = mesh(guard, shape, M.enamel, -.38, 0, .57);
-  outer.rotation.y = Math.PI / 2;
-  line(guard, [[-.26, -.21, 1.116], [-.26, -.33, 1.164], [-.21, -.365, 1.17], [.02, -.365, 1.17], [.077, -.33, 1.164], [.079, -.203, 1.113]], .023, M.black);
-  for (const [x, y] of [[-.32, -.13], [.12, -.13], [-.28, .28], [.11, .28]]) bolt(guard, x, y, 1.071, 'z', .017);
-  const plate1 = treadLabel(guard, '⊘  AIR', .23, .092, -.097, .28, 1.08, -.45);
-  const plate2 = textDecal(guard, '⚠  CHUCK SPEED LIMIT', .388, .092, -.097, .153, 1.131, { bg: '#be8355', color: '#21190f', size: .4, rx: -.23 });
-  const plate3 = textDecal(guard, 'HIGH SPEED CHUCKS ONLY', .334, .064, -.097, .034, 1.151, { bg: '#141719', size: .38, rx: -.04 });
-  plate1.renderOrder = plate2.renderOrder = plate3.renderOrder = 1;
+  const shape = new T.ExtrudeGeometry(path, { depth: width, bevelEnabled: false });
+  mesh(guard, shape, M.enamel).rotation.y = Math.PI / 2;
+  line(guard, [
+    guardPoint(.128, -.265), guardPoint(.113, -.39, .655), guardPoint(.152, -.43, .698),
+    guardPoint(.453, -.43, .698), guardPoint(.494, -.39, .655), guardPoint(.477, -.265),
+  ], .019, M.black);
+  for (const x of [.13, .477]) {
+    const points = guardPoint(x, -.263, .577);
+    const washer = cylinder(guard, .027, .011, M.darkSteel, ...points, 'z');
+    washer.rotation.x -= Math.PI / 2 - .263;
+  }
+  guardPlacard(guard, .306, .95, .173, .109, (c, w, h) => {
+    c.fillStyle = '#181b1c';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#efeee4';
+    c.lineWidth = 13;
+    c.strokeRect(28, 28, w - 56, h - 56);
+    c.beginPath();
+    c.moveTo(168, h - 86);
+    c.lineTo(124, h - 125);
+    c.lineTo(229, 184);
+    c.lineTo(232, 129);
+    c.lineTo(458, 131);
+    c.lineTo(555, 169);
+    c.lineTo(458, 210);
+    c.lineTo(302, 209);
+    c.closePath();
+    c.stroke();
+    for (const offset of [-78, -39, 0, 39, 78]) {
+      c.beginPath(); c.moveTo(557, 172); c.lineTo(665, 172 + offset); c.stroke();
+    }
+    c.lineWidth = 27;
+    c.beginPath(); c.moveTo(192, 88); c.lineTo(603, h - 72); c.moveTo(602, 88); c.lineTo(192, h - 72); c.stroke();
+  });
+  guardPlacard(guard, .308, .65, .320, .133, (c, w, h) => {
+    c.fillStyle = '#d49760';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#21190f';
+    c.font = '800 89px Arial';
+    c.fillText('⚠  Warning', 45, 104);
+    c.font = '700 41px Arial';
+    ['Never run the machine spindle', 'in excess of the maximum', 'rated speed of the chuck.'].forEach((line, i) =>
+      c.fillText(line, 41, 169 + i * 55));
+  });
+  guardPlacard(guard, .307, .345, .340, .101, (c, w, h) => {
+    c.fillStyle = '#171919';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = '#e4e1d9';
+    c.font = '27px Arial';
+    c.textAlign = 'center';
+    ['USE ONLY HIGH SPEED CHUCKS', 'NUR HOCHTOURIGE FUTTER VERWENDEN', 'N’EMPLOYEZ QUE LES MANDRINS À GRANDE VITESSE'].forEach((line, i) =>
+      c.fillText(line, w / 2, 65 + i * 57, w - 35));
+  });
+  for (const [x, theta] of [[.059, -.24], [.060, 1.21], [.552, 1.21]]) {
+    const [px, py, pz] = guardPoint(x, theta, .584);
+    const screw = cylinder(guard, .015, .017, M.chrome, px, py, pz, 'z', undefined, 18);
+    screw.rotation.x -= Math.PI / 2 + theta;
+  }
 }
 
 function buildSpindle(scene) {
   const fixed = group(scene);
   cylinder(fixed, .379, .083, M.black, -1.669, C.center, 0, 'x');
-  box(fixed, .14, .185, .179, M.black, -1.71, 3.07, -.548, .026);
+  const hingeY = C.center + guardHinge.height;
+  box(fixed, .17, .139, .177, M.black, -1.685, hingeY, guardHinge.z + .065, .021);
+  cylinder(fixed, .043, .185, M.darkSteel, guardHinge.x + .022, hingeY, guardHinge.z, 'x');
+  bolt(fixed, guardHinge.x + .119, hingeY, guardHinge.z, 'x', .023);
   for (let i = 0; i < 6; i++) {
     const a = i * Math.PI / 3;
     bolt(fixed, -1.601, C.center + Math.sin(a) * .342, Math.cos(a) * .342, 'x', .017);
   }
   batch(fixed);
-  const guard = target(group(scene, -1.658, C.center, -.57), 'guard', 'Hinged chuck guard');
+  const guard = target(group(scene, guardHinge.x, hingeY, guardHinge.z), 'guard', 'Hinged chuck guard');
+  const strap = box(guard, .107, .061, .215, M.darkSteel, .049, -.047, .113, .011);
+  strap.rotation.x = .36;
   arcGuard(guard);
   const chuck = target(group(scene, C.chuck - .314, C.center, 0), 'chuck', 'Chuck jaws');
   const staticChuck = group(chuck);
@@ -413,16 +544,22 @@ function buildSpindle(scene) {
 
 function makeReadout(scene) {
   const stand = group(scene);
-  box(stand, .21, .06, .33, M.black, -2.969, 3.451, -.406, .014);
-  box(stand, .14, .59, .112, M.cabinet, -2.969, 3.695, -.424, .022);
-  const arm = box(stand, .79, .127, .14, M.cabinet, -2.64, 3.926, -.398, .023);
-  arm.rotation.z = .13;
-  cylinder(stand, .072, .08, M.black, -2.26, 4.012, -.392);
-  line(stand, [[-2.39, 4.13, -.48], [-2.714, 3.87, -.467], [-2.89, 3.66, -.53], [-2.89, 3.386, -.54], [-2.73, 3.02, -.647]], .019, M.black);
+  box(stand, .20, .037, .185, M.black, -3.053, 3.410, -.499, .013);
+  for (const x of [-3.12, -2.986]) bolt(stand, x, 3.433, -.502, 'y', .011);
+  cylinder(stand, .061, .149, M.darkSteel, -3.053, 3.493, -.499);
+  box(stand, .117, .418, .107, M.cabinet, -3.053, 3.69, -.499, .020);
+  const arm = group(stand, -2.671, 3.899, -.463);
+  arm.rotation.z = .11;
+  box(arm, .812, .122, .132, M.cabinet, 0, 0, 0, .023);
+  box(arm, .543, .032, .014, M.inset, -.032, -.014, .070, .005);
+  cylinder(stand, .063, .105, M.darkSteel, -2.253, 3.982, -.427);
+  cylinder(stand, .051, .097, M.black, -2.253, 4.051, -.427);
+  line(stand, [[-2.31, 4.166, -.51], [-2.48, 4.012, -.59], [-2.98, 3.866, -.583],
+    [-3.07, 3.585, -.578], [-3.034, 3.408, -.594], [-2.82, 3.169, -.662]], .014, M.black);
   batch(stand);
-  textDecal(scene, 'NEWALL', .35, .069, -2.64, 3.917, -.317, { color: '#d75846', size: .72 });
-  const screen = target(group(scene, -2.347, 4.292, -.335), 'dro', 'Newall DP700 readout');
-  screen.rotation.set(-.09, -.095, .015);
+  textDecal(arm, 'NEWALL', .263, .041, 0, .014, .067, { color: '#db6555', size: .83 });
+  const screen = target(group(scene, -2.233, 4.319, -.403), 'dro', 'Newall DP700 readout');
+  screen.rotation.set(.12, .48, 0, 'YXZ');
   box(screen, 1.24, .641, .183, M.black, 0, 0, 0, .044);
   box(screen, 1.13, .551, .036, M.inset, 0, 0, .092, .022);
   const canvas = document.createElement('canvas');
@@ -535,6 +672,75 @@ function apronMarks(parent) {
   decal(parent, .724, .360, texture, .105, 2.152, .905);
 }
 
+function makeThreadDial(parent) {
+  const dial = target(group(parent, .613, 2.286, .891), 'focus:thread-dial', 'Threading dial and engagement chart');
+  box(dial, .086, .224, .125, M.darkSteel, -.053, .028, -.064, .011);
+  box(dial, .193, .338, .041, M.black, 0, -.004, 0, .008);
+  const face = canvasTex(768, 1344, (c, w, h) => {
+    c.fillStyle = '#1b1c1c';
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = c.strokeStyle = '#f0ede4';
+    c.lineWidth = 5;
+    for (const x of [253, 505]) {
+      c.beginPath(); c.moveTo(x, 57); c.lineTo(x, 736); c.stroke();
+    }
+    c.font = '600 48px Arial';
+    const chart = [[2, 2.5, 2.75, 3, 3.25, 3.5, 4, 4.5, 5, 6, 7, 7.5, 8],
+      [9, 10, 11, 11.5, 12, 13, 14, 16, 18, 19, 20, 22],
+      [24, 26, 27, 28, 30, 32, 36, 40, 44, 48, 56]];
+    chart.forEach((pitches, i) => pitches.forEach((pitch, j) => {
+      const mark = inchDialMarks(pitch);
+      c.fillText(fractionalPitch(pitch), 29 + i * 251, 136 + j * 47);
+      c.fillText(mark.length === 8 ? '1–8' : mark.join(''), 131 + i * 251, 136 + j * 47, 108);
+    }));
+    c.fillRect(374, 1152, 20, 49);
+    c.lineWidth = 7;
+    screwSymbol(c, 132, 1259, 147);
+    c.font = '600 59px Arial';
+    c.fillText('INS.', 421, 1301);
+  });
+  decal(dial, .184, .331, face, 0, -.004, .022);
+  for (const [x, y] of [[-.083, .15], [.083, .15], [-.083, -.153], [.083, -.153]]) {
+    cylinder(dial, .0064, .008, M.darkSteel, x, y, .025, 'z', undefined, 12);
+  }
+  cylinder(dial, .022, .044, M.steel, .103, .066, -.011, 'x');
+  for (let i = 0; i < 24; i++) {
+    const a = i * Math.PI / 12;
+    const ridge = box(dial, .029, .0026, .0027, M.darkSteel, .109,
+      .066 + .0215 * Math.sin(a), -.011 + .0215 * Math.cos(a), 0);
+    ridge.rotation.x = -a;
+  }
+  const rotor = group(dial, 0, -.071, .043);
+  cylinder(rotor, .0575, .016, M.chrome, 0, 0, 0, 'z', undefined, 56);
+  const wheel = canvasTex(768, 768, (c, w, h) => {
+    const center = w / 2;
+    c.clearRect(0, 0, w, h);
+    const silver = c.createLinearGradient(0, 0, w, h);
+    silver.addColorStop(0, '#aaa9a0');
+    silver.addColorStop(.46, '#e4e1d5');
+    silver.addColorStop(1, '#afafa7');
+    c.fillStyle = silver;
+    c.beginPath(); c.arc(center, h / 2, center - 2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#26272a';
+    c.font = '500 97px Arial';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    for (let i = 0; i < 8; i++) {
+      c.save();
+      c.translate(center, h / 2);
+      c.rotate(i * Math.PI / 4);
+      c.fillRect(-10, 331, 20, 48);
+      c.fillText(String(i + 1), 0, 264);
+      c.restore();
+    }
+  });
+  decal(rotor, .115, .115, wheel, 0, 0, .009);
+  cylinder(rotor, .0105, .009, M.chrome, 0, 0, .014, 'z', undefined, 16);
+  box(rotor, .012, .0021, .002, M.inset, 0, 0, .019, 0);
+  box(rotor, .0021, .011, .002, M.inset, 0, 0, .019, 0);
+  return { dial, rotor };
+}
+
 function buildCarriage(scene) {
   const carriage = group(scene, C.chuck, 0, 0);
   const cast = group(carriage);
@@ -614,18 +820,8 @@ function buildCarriage(scene) {
   const feedAxis = target(group(carriage, .317, 2.045, .906), 'feed-axis-switch', 'Feed axis selector');
   cylinder(feedAxis, .023, .057, M.steel, 0, 0, .034, 'z', undefined, 22);
   cylinder(feedAxis, .032, .028, M.black, 0, 0, .064, 'z', .026, 24);
-  const dial = target(group(carriage, .544, 2.156, .886), 'thread', 'Threading dial');
-  box(dial, .114, .228, .071, M.black, 0, .047, 0, .008);
-  textDecal(dial, 'INS', .089, .025, 0, .113, .039, { size: .59 });
-  const dialFace = group(dial);
-  cylinder(dialFace, .058, .023, M.chrome, 0, 0, .04, 'z');
-  bolt(dialFace, 0, 0, .056, 'z', .011);
-  const dialTexture = canvasTex(256, 256, (c, w, h) => {
-    c.font = 'bold 34px monospace'; c.fillStyle = '#222b2c'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    for (let i = 0; i < 8; i++) c.fillText(String(i + 1), w / 2 + Math.sin(i * Math.PI / 4) * 90, h / 2 - Math.cos(i * Math.PI / 4) * 90);
-  });
-  decal(dialFace, .122, .122, dialTexture, 0, 0, .054);
-  return { carriage, carriageWheel, cross, crossWheel, swivel, compound, compoundWheel, toolRoot, toolMeshes, feed, half, spindle, feedAxis, dialFace };
+  const { dial, rotor: dialFace } = makeThreadDial(carriage);
+  return { carriage, carriageWheel, cross, crossWheel, swivel, compound, compoundWheel, toolRoot, toolMeshes, feed, half, spindle, feedAxis, dial, dialFace };
 }
 
 function buildTailstock(scene) {
@@ -702,7 +898,7 @@ export function buildLathe(scene) {
   const steady = buildSteady(scene);
   const update = (sim, smooth) => {
     const lerp = T.MathUtils.lerp;
-    rotating.guard.rotation.x = lerp(rotating.guard.rotation.x, sim.guard ? 0 : -1.61, smooth);
+    rotating.guard.rotation.x = lerp(rotating.guard.rotation.x, sim.guard ? 0 : guardHinge.open, smooth);
     rotating.chuck.rotation.x = sim.angle % (Math.PI * 2);
     const count = sim.chuck === 'three' ? 3 : 4;
     rotating.jaws.forEach(({ root, holder }, index) => {
@@ -751,5 +947,6 @@ export function buildLathe(scene) {
     steady.position.x = C.chuck + (sim.stock?.span || 150) * C.scale * .73;
     dro.update(sim);
   };
-  return { update, dro, carriage: carriage.carriage, tail: tail.unit };
+  return { update, dro, chart: head.chart, speedChart: head.speedChart, dial: carriage.dial,
+    guard: rotating.guard, carriage: carriage.carriage, tail: tail.unit };
 }

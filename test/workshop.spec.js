@@ -147,7 +147,7 @@ test('landscape phone gives the scene the full width above compact machine contr
   expect(layout).toMatchObject({ fullWidth: true, bottomDock: true, theme: 'light' });
   expect(layout.openHeight).toBeGreaterThanOrEqual(300);
   expect(layout.scroll).toBeLessThanOrEqual(2);
-  for (const view of ['Gearbox', 'Apron']) {
+  for (const view of ['Gearbox', 'Apron', 'Tailstock']) {
     await page.getByRole('button', { name: 'Camera views', exact: true }).tap();
     await page.getByRole('button', { name: view, exact: true }).tap();
     await expect(page.locator('#viewport')).toHaveAttribute('data-view', view.toLowerCase());

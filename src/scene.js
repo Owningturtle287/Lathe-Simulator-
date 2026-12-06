@@ -13,7 +13,7 @@ const homes = {
   stock: { view: [-4.43, 3.72, 3.72], at: [-5.02, 1.47, 0] },
   tools: { view: [5.17, 3.48, 3.8], at: [4.87, 1.18, .10] },
   rear: { view: [-5.55, 5.53, -4.48], at: [-.9, 2.26, -.33] },
-  tailstock: { view: [3.23, 4.06, 3.3], at: [1.45, 2.63, .05] },
+  tailstock: { view: [.64, 3.70, 2.31], at: [0, 2.75, .03] },
 };
 
 export function createScene(container, sim, ui) {
@@ -109,7 +109,7 @@ export function createScene(container, sim, ui) {
     camera.aspect = width / height;
     camera.fov = width < 650 ? 49 : 44;
     camera.updateProjectionMatrix();
-    if (atPreset && (currentView === 'workshop' || detailViews[currentView])) {
+    if (atPreset && (currentView === 'workshop' || currentView === 'tailstock' || detailViews[currentView])) {
       const { endAt, endView } = pose(currentView);
       if (travel) Object.assign(travel, { endAt, endView });
       else {
@@ -153,8 +153,11 @@ export function createScene(container, sim, ui) {
     }
     if (which === 'tailstock') {
       const x = C.chuck + sim.position.t * C.scale;
-      endAt.x = x + .42;
-      endView.x = endAt.x + 1.78;
+      endAt.x = x + .88 - sim.position.q * C.scale / 2;
+      endView.x += endAt.x;
+      const halfFov = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+      const distance = Math.max(endView.distanceTo(endAt), 1.04 / (camera.aspect * halfFov));
+      endView.sub(endAt).setLength(distance).add(endAt);
     }
     if (which === 'apron') {
       const x = C.chuck + sim.position.z * C.scale;
@@ -185,15 +188,15 @@ export function createScene(container, sim, ui) {
     click.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
     ray.setFromCamera(click, camera);
     const hits = ray.intersectObjects(scene.children, true);
-    for (const hit of hits.slice(0, 3)) {
-      let item = hit.object;
-      if (!item.visible || !item.material || item.material.transparent) continue;
-      while (item) {
-        if (!item.visible) break;
-        if (item.userData.action) return item.userData;
-        item = item.parent;
+    for (const { object } of hits) {
+      if (!object.material || object.material.transparent) continue;
+      let node = object;
+      let control = null;
+      while (node?.visible) {
+        if (!control && node.userData.action) control = node.userData;
+        node = node.parent;
       }
-      if (hit.distance) break;
+      if (!node) return control;
     }
     return null;
   };
@@ -290,7 +293,7 @@ export function createScene(container, sim, ui) {
     machine.update(sim, 1 - Math.exp(-elapsed * 15));
     updateStock(sim, now, elapsed, low);
     if (now - shadowTime > (low ? 115 : 53)) {
-      const state = [sim.guard, sim.chuckClosed, sim.changed, sim.attachment, sim.steady, sim.tool, sim.rpm !== 0, Math.round(drawer * 15), ...Object.values(sim.position).map(Math.round)].join('/');
+      const state = [Math.round(machine.guard.rotation.x * 16), sim.chuckClosed, sim.changed, sim.attachment, sim.steady, sim.tool, sim.rpm !== 0, Math.round(drawer * 15), ...Object.values(sim.position).map(Math.round)].join('/');
       if (state !== lastShadowState) {
         renderer.shadowMap.needsUpdate = true;
         lastShadowState = state;

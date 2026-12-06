@@ -88,6 +88,7 @@ export function layout() {
             ${button(icon('machine') + '<span>Gearbox</span>', 'view:gearbox', 'camera-button')}
             ${button(icon('focus') + '<span>Gear chart</span>', 'view:chart', 'camera-button')}
             ${button(icon('cross') + '<span>Apron</span>', 'view:apron', 'camera-button')}
+            ${button(icon('focus') + '<span>Tailstock</span>', 'view:tailstock', 'camera-button')}
             ${button(icon('back') + '<span>Rear</span>', 'view:rear', 'camera-button')}
           </div>
         </div>

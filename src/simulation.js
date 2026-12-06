@@ -205,13 +205,13 @@ export class Lathe {
   }
 
   setGuard(closed) {
-    if (!closed && !this.stopped) return this.say('Stop the spindle before lifting the guard.');
+    if (!closed && !this.stopped) return this.say('Stop the spindle before opening the guard.');
     this.guard = closed;
     return true;
   }
 
   setChuck(closed) {
-    if (!this.stopped || this.guard) return this.say('Stop the spindle and lift the guard to handle the chuck.');
+    if (!this.stopped || this.guard) return this.say('Stop the spindle and open the guard to handle the chuck.');
     this.chuckClosed = closed;
     return true;
   }
@@ -270,7 +270,7 @@ export class Lathe {
   }
 
   nextStock(item) {
-    if (!this.stopped || this.guard || this.chuckClosed) return this.say('Stop the spindle, lift the guard, and open the jaws.');
+    if (!this.stopped || this.guard || this.chuckClosed) return this.say('Stop the spindle, open the guard, and open the jaws.');
     if (!Object.hasOwn(MATERIALS, item.material)) return this.say('Choose the stock material.');
     if (!Number.isFinite(item.diameter) || item.diameter < 5 || item.diameter > 150) return this.say('Choose a stock diameter from 5 to 150 mm.');
     if (!Number.isFinite(item.length) || item.length < 25 || item.length > this.bed - 85) return this.say('Choose a stock length from 25 to ' + (this.bed - 85) + ' mm.');
@@ -310,7 +310,7 @@ export class Lathe {
     } else if (key === 'steady') {
       this.steady = !this.steady;
     } else if (key === 'three' || key === 'four') {
-      if (this.stock || this.guard) return this.say('Raise the guard and remove the stock before changing chucks.');
+      if (this.stock || this.guard) return this.say('Open the guard and remove the stock before changing chucks.');
       this.chuck = key;
     } else {
       return false;
@@ -320,7 +320,7 @@ export class Lathe {
 
   savePart(name = 'Turned part') {
     if (!this.stock) return this.say('There is no workpiece in the chuck.');
-    if (!this.stopped || this.guard || this.chuckClosed) return this.say('Stop the spindle, lift the guard, and open the jaws to unload.');
+    if (!this.stopped || this.guard || this.chuckClosed) return this.say('Stop the spindle, open the guard, and open the jaws to unload.');
     this.recordPart(name, copyProfile(this.stock));
     this.stock = null;
     this.changed++;

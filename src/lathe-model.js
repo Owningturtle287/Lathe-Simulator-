@@ -52,10 +52,16 @@ function wheel(parent, x, y, z, radius, action, label, open = true, axis = 'z') 
   graduatedBand(rotor, collar, open ? .028 : .044, -.036, divisions, 10, .01);
   ring(rotor, collar * .981, .005, M.darkSteel, 0, 0, -.010);
   if (open) {
-    ring(rotor, radius * .89, radius * .095, M.black, 0, 0, .026);
+    const tailWheel = action === 'q';
+    if (tailWheel) {
+      turned(rotor, [[-.002, radius * .804], [-.002, radius * .965], [.007, radius],
+        [.055, radius], [.064, radius * .965], [.064, radius * .804],
+        [.053, radius * .786], [.010, radius * .786], [-.002, radius * .804]], M.black);
+    } else ring(rotor, radius * .89, radius * .095, M.black, 0, 0, .026);
     for (let i = 0; i < 3; i++) {
-      const angle = Math.PI * 2 * i / 3;
-      const arm = box(rotor, radius * .20, radius * .77, radius * .18, M.black, -Math.sin(angle) * radius * .52, Math.cos(angle) * radius * .52, .024, .017);
+      const angle = Math.PI * 2 * i / 3 + (tailWheel ? .30 : 0);
+      const arm = box(rotor, radius * (tailWheel ? .27 : .20), radius * .77, radius * .18,
+        M.black, -Math.sin(angle) * radius * .52, Math.cos(angle) * radius * .52, .024, .017);
       arm.rotation.z = angle;
     }
     cylinder(rotor, radius * .34, .084, M.black, 0, 0, .035, 'z');
@@ -410,11 +416,10 @@ function buildHeadstock(scene) {
   return { chart, speedChart, speedA, speedB, feedDir, selectorA, selectorR, selectorW, selectorN, iso, coolant, mushroom };
 }
 
-const guardHinge = { x: -1.618, height: .19, z: -.74, open: -1.58 };
-const guardArc = { outer: .575, inner: .541, start: -.33, end: Math.PI + .14, width: .609 };
+const guardArc = { x: -1.618, outer: .563, inner: .533, start: -.30, sweep: Math.PI, width: .447 };
 
 function guardPoint(x, angle, radius = guardArc.outer) {
-  return [x, Math.sin(angle) * radius - guardHinge.height, Math.cos(angle) * radius - guardHinge.z];
+  return [x, Math.sin(angle) * radius, Math.cos(angle) * radius];
 }
 
 function guardPlacard(parent, x, angle, width, height, draw) {
@@ -431,28 +436,27 @@ function guardPlacard(parent, x, angle, width, height, draw) {
 
 function arcGuard(guard) {
   const path = new T.Shape();
-  const { outer, inner, width, start, end } = guardArc;
+  const { outer, inner, width, start, sweep } = guardArc;
   for (let i = 0; i <= 80; i++) {
-    const [, y, z] = guardPoint(0, start + (end - start) * i / 80, outer);
+    const [, y, z] = guardPoint(0, start + sweep * i / 80, outer);
     if (!i) path.moveTo(-z, y); else path.lineTo(-z, y);
   }
   for (let i = 80; i >= 0; i--) {
-    const [, y, z] = guardPoint(0, start + (end - start) * i / 80, inner);
+    const [, y, z] = guardPoint(0, start + sweep * i / 80, inner);
     path.lineTo(-z, y);
   }
   path.closePath();
-  const shape = new T.ExtrudeGeometry(path, { depth: width, bevelEnabled: false });
-  mesh(guard, shape, M.enamel).rotation.y = Math.PI / 2;
+  extrudedAxially(guard, path, width, M.enamel, 0);
   line(guard, [
-    guardPoint(.128, -.265), guardPoint(.113, -.39, .655), guardPoint(.152, -.43, .698),
-    guardPoint(.453, -.43, .698), guardPoint(.494, -.39, .655), guardPoint(.477, -.265),
-  ], .019, M.black);
-  for (const x of [.13, .477]) {
-    const points = guardPoint(x, -.263, .577);
-    const washer = cylinder(guard, .027, .011, M.darkSteel, ...points, 'z');
-    washer.rotation.x -= Math.PI / 2 - .263;
+    guardPoint(.096, -.277), guardPoint(.088, -.47, .575), guardPoint(.115, -.535, .571),
+    guardPoint(.331, -.535, .571), guardPoint(.365, -.47, .575), guardPoint(.350, -.277),
+  ], .017, M.black);
+  for (const x of [.096, .350]) {
+    const angle = -.277;
+    const washer = cylinder(guard, .024, .009, M.darkSteel, ...guardPoint(x, angle, outer + .004), 'z');
+    washer.rotation.x = -angle;
   }
-  guardPlacard(guard, .306, .95, .173, .109, (c, w, h) => {
+  guardPlacard(guard, .224, .95, .134, .094, (c, w, h) => {
     c.fillStyle = '#181b1c';
     c.fillRect(0, 0, w, h);
     c.strokeStyle = '#efeee4';
@@ -475,7 +479,7 @@ function arcGuard(guard) {
     c.lineWidth = 27;
     c.beginPath(); c.moveTo(192, 88); c.lineTo(603, h - 72); c.moveTo(602, 88); c.lineTo(192, h - 72); c.stroke();
   });
-  guardPlacard(guard, .308, .65, .320, .133, (c, w, h) => {
+  guardPlacard(guard, .224, .65, .253, .109, (c, w, h) => {
     c.fillStyle = '#d49760';
     c.fillRect(0, 0, w, h);
     c.fillStyle = '#21190f';
@@ -485,7 +489,7 @@ function arcGuard(guard) {
     ['Never run the machine spindle', 'in excess of the maximum', 'rated speed of the chuck.'].forEach((line, i) =>
       c.fillText(line, 41, 169 + i * 55));
   });
-  guardPlacard(guard, .307, .345, .340, .101, (c, w, h) => {
+  guardPlacard(guard, .224, .345, .276, .086, (c, w, h) => {
     c.fillStyle = '#171919';
     c.fillRect(0, 0, w, h);
     c.fillStyle = '#e4e1d9';
@@ -494,32 +498,90 @@ function arcGuard(guard) {
     ['USE ONLY HIGH SPEED CHUCKS', 'NUR HOCHTOURIGE FUTTER VERWENDEN', 'N’EMPLOYEZ QUE LES MANDRINS À GRANDE VITESSE'].forEach((line, i) =>
       c.fillText(line, w / 2, 65 + i * 57, w - 35));
   });
-  for (const [x, theta] of [[.059, -.24], [.060, 1.21], [.552, 1.21]]) {
-    const [px, py, pz] = guardPoint(x, theta, .584);
-    const screw = cylinder(guard, .015, .017, M.chrome, px, py, pz, 'z', undefined, 18);
-    screw.rotation.x -= Math.PI / 2 + theta;
+  for (const [x, theta] of [[.039, -.24], [.040, 1.21], [.405, 1.21]]) {
+    const [px, py, pz] = guardPoint(x, theta, outer + .003);
+    const screw = cylinder(guard, .014, .009, M.chrome, px, py, pz, 'z', undefined, 18);
+    screw.rotation.x = -theta;
   }
 }
 
+function extrudedAxially(parent, shape, length, material, x) {
+  const geometry = new T.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false });
+  const object = mesh(parent, geometry, material, x);
+  object.rotation.y = Math.PI / 2;
+  return object;
+}
+
+function annularFlange(parent, x, inner, outer, length, material) {
+  const profile = [[0, inner], [0, outer - .007], [.007, outer],
+    [length - .007, outer], [length, outer - .007], [length, inner], [0, inner]];
+  const ring = turned(parent, profile, material, x, 0, 0, 72);
+  ring.rotation.y = Math.PI / 2;
+  return ring;
+}
+
+function chuckSleeve(parent, sockets) {
+  const sleeve = group(parent);
+  const radius = .321;
+  const pitch = 2 * Math.PI / sockets;
+  const socketAngle = .55;
+  const mouth = .076;
+  const positions = [], normals = [], uvs = [];
+  const add = (x, angle) => {
+    const y = Math.sin(angle), z = Math.cos(angle);
+    positions.push(x, radius * y, radius * z);
+    normals.push(0, y, z);
+    uvs.push(angle / (Math.PI * 2), (x + .092) / .184);
+  };
+  const columns = [[-pitch / 2, -mouth, 20], [-mouth, mouth, 6], [mouth, pitch / 2, 20]];
+  const rows = [[-.092, -.023], [-.023, .023], [.023, .092]];
+  for (let i = 0; i < sockets; i++) {
+    const angle = socketAngle + i * pitch;
+    for (const [column, [first, last, steps]] of columns.entries()) {
+      for (const [row, [x0, x1]] of rows.entries()) {
+        if (column === 1 && row === 1) continue;
+        for (let j = 0; j < steps; j++) {
+          const a0 = angle + first + (last - first) * j / steps;
+          const a1 = angle + first + (last - first) * (j + 1) / steps;
+          add(x0, a0); add(x1, a0); add(x0, a1);
+          add(x0, a1); add(x1, a0); add(x1, a1);
+        }
+      }
+    }
+    const well = group(sleeve);
+    well.rotation.x = -angle;
+    ring(well, .039, .0031, M.steel, 0, 0, .321);
+    box(well, .052, .052, .006, M.inset, 0, 0, .284, 0);
+    for (const sign of [-1, 1]) {
+      box(well, .007, .052, .037, M.darkSteel, sign * .025, 0, .301, 0);
+      box(well, .052, .007, .037, M.darkSteel, 0, sign * .027, .301, 0);
+    }
+    batch(well);
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  mesh(sleeve, geometry, M.steel);
+  return sleeve;
+}
+
 function buildSpindle(scene) {
-  const fixed = group(scene);
-  cylinder(fixed, .379, .083, M.black, -1.669, C.center, 0, 'x');
-  const hingeY = C.center + guardHinge.height;
-  box(fixed, .17, .139, .177, M.black, -1.685, hingeY, guardHinge.z + .065, .021);
-  cylinder(fixed, .043, .185, M.darkSteel, guardHinge.x + .022, hingeY, guardHinge.z, 'x');
-  bolt(fixed, guardHinge.x + .119, hingeY, guardHinge.z, 'x', .023);
+  const fixed = group(scene, 0, C.center, 0);
+  cylinder(fixed, .379, .083, M.black, -1.669, 0, 0, 'x');
+  annularFlange(fixed, -1.655, .365, .545, .062, M.black);
   for (let i = 0; i < 6; i++) {
     const a = i * Math.PI / 3;
-    bolt(fixed, -1.601, C.center + Math.sin(a) * .342, Math.cos(a) * .342, 'x', .017);
+    bolt(fixed, -1.601, Math.sin(a) * .342, Math.cos(a) * .342, 'x', .017);
   }
   batch(fixed);
-  const guard = target(group(scene, guardHinge.x, hingeY, guardHinge.z), 'guard', 'Hinged chuck guard');
-  const strap = box(guard, .107, .061, .215, M.darkSteel, .049, -.047, .113, .011);
-  strap.rotation.x = .36;
+  const guard = target(group(scene, guardArc.x, C.center, 0), 'guard', 'Rotating chuck guard');
+  annularFlange(guard, .020, .509, guardArc.inner + .006, .026, M.darkSteel);
   arcGuard(guard);
-  const chuck = target(group(scene, C.chuck - .314, C.center, 0), 'chuck', 'Chuck jaws');
+  const chuck = target(group(scene, C.chuck - .314, C.center, 0), 'chuck', 'Chuck and key sockets');
+  const sleeves = { three: chuckSleeve(chuck, 3), four: chuckSleeve(chuck, 4) };
+  sleeves.four.visible = false;
   const staticChuck = group(chuck);
-  cylinder(staticChuck, .321, .184, M.steel, 0, 0, 0, 'x', undefined, 56);
   cylinder(staticChuck, .349, .064, M.darkSteel, -.116, 0, 0, 'x', undefined, 56);
   cylinder(staticChuck, .31, .045, M.chrome, .104, 0, 0, 'x', undefined, 56);
   cylinder(staticChuck, .110, .049, M.inset, .126, 0, 0, 'x', undefined, 40);
@@ -538,7 +600,7 @@ function buildSpindle(scene) {
     root.rotation.x = idx * Math.PI * 2 / 3;
     return { root, holder };
   });
-  return { guard, chuck, jaws };
+  return { guard, chuck, jaws, sleeves };
 }
 
 function makeReadout(scene) {
@@ -823,34 +885,113 @@ function buildCarriage(scene) {
   return { carriage, carriageWheel, cross, crossWheel, swivel, compound, compoundWheel, toolRoot, toolMeshes, feed, half, spindle, feedAxis, dial, dialFace };
 }
 
+function tailstockLever(parent, x, y, z, reach, action, label) {
+  const lever = target(group(parent, x, y, z), action, label);
+  cylinder(lever, .046, .027, M.darkSteel, 0, 0, 0, 'z');
+  const direction = new T.Vector3(...reach).normalize();
+  const shaft = group(lever, 0, 0, -.016);
+  shaft.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), direction);
+  const length = Math.hypot(...reach);
+  cylinder(shaft, .015, length, M.darkSteel, 0, 0, length / 2, 'z', undefined, 20);
+  turned(shaft, [[0, .015], [.013, .022], [.106, .029], [.143, .026], [.152, .018], [.152, 0]],
+    M.black, 0, 0, length - .015, 32);
+  return lever;
+}
+
+function tailstockRuler(quill) {
+  const radius = .097;
+  const width = .435, height = .051;
+  const map = canvasTex(1792, 210, (c, w, h) => {
+    c.strokeStyle = c.fillStyle = '#263033';
+    c.lineWidth = 2.7;
+    c.beginPath(); c.moveTo(0, 180); c.lineTo(w, 180); c.stroke();
+    c.font = '600 61px Arial';
+    c.textAlign = 'center';
+    for (let mm = 0; mm <= 130; mm++) {
+      const x = 31 + (mm * C.scale / width) * w;
+      const tall = mm % 10 === 0;
+      c.fillRect(x, 180 - (tall ? 58 : mm % 5 === 0 ? 45 : 28), tall ? 3.5 : 2, tall ? 58 : mm % 5 === 0 ? 45 : 28);
+      if (tall) c.fillText(String(mm), x, h * .48);
+    }
+  });
+  const strip = new T.PlaneGeometry(width, height, 1, 8);
+  const points = strip.getAttribute('position');
+  for (let i = 0; i < points.count; i++) {
+    const angle = .53 + points.getY(i) / radius;
+    points.setXYZ(i, points.getX(i) - .293, C.center + Math.sin(angle) * radius, Math.cos(angle) * radius);
+  }
+  strip.computeVertexNormals();
+  mesh(quill, strip, new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }), 0, 0, 0, false);
+}
+
 function buildTailstock(scene) {
   const unit = target(group(scene, 0, 0, 0), 'tailstock', 'Tailstock');
   const staticBody = group(unit);
-  box(staticBody, .595, .111, .847, M.enamel, .25, 2.398, 0, .022);
-  box(staticBody, .525, .136, .658, M.darkEnamel, .25, 2.514, 0, .028);
-  box(staticBody, .423, .241, .514, M.enamel, .296, 2.63, 0, .049);
-  box(staticBody, .753, .326, .398, M.enamel, .272, C.center, 0, .096);
-  cylinder(staticBody, .149, .082, M.darkSteel, -.128, C.center, 0, 'x');
-  cylinder(staticBody, .129, .048, M.chrome, -.166, C.center, 0, 'x');
-  cylinder(staticBody, .083, .172, M.chrome, .725, C.center, 0, 'x');
-  for (const x of [.145, .333]) cylinder(staticBody, .035, .027, M.rubber, x, 2.606, .29, 'z', undefined, 18);
-  bolt(staticBody, .18, C.center + .169, 0, 'y', .015);
-  batch(staticBody);
-  const wheelTail = wheel(unit, .809, C.center, 0, .242, 'q', 'Tailstock quill handwheel', true, 'x');
-  const leverA = lever(unit, .16, 2.931, -.178, -.08, .118, .16, M.black, 'qlock', 'Quill lock');
-  const leverB = lever(unit, .43, 2.93, -.165, -.09, .169, .177, M.black, 'tlock', 'Tailstock clamp');
-  const quill = group(unit);
-  cylinder(quill, .096, .395, M.chrome, -.34, C.center, 0, 'x');
-  for (let i = 0; i < 28; i++) {
-    box(quill, .002, .003, i % 5 === 0 ? .079 : .043, M.darkSteel, -.18 - i * .011, C.center + .092, .017, 0);
+  box(staticBody, .688, .087, .831, M.enamel, .268, 2.393, 0, .018);
+  box(staticBody, .663, .012, .808, M.darkSteel, .268, 2.437, 0, .003);
+  box(staticBody, .671, .101, .826, M.enamel, .264, 2.492, 0, .012);
+
+  const pedestal = new T.Shape();
+  pedestal.moveTo(-.395, 2.487);
+  pedestal.lineTo(.395, 2.487);
+  pedestal.lineTo(.395, 2.535);
+  pedestal.bezierCurveTo(.28, 2.564, .234, 2.615, .225, 2.716);
+  pedestal.lineTo(.214, 2.842);
+  pedestal.lineTo(-.218, 2.842);
+  pedestal.lineTo(-.230, 2.682);
+  pedestal.bezierCurveTo(-.239, 2.614, -.288, 2.562, -.395, 2.535);
+  pedestal.closePath();
+  extrudedAxially(staticBody, pedestal, .588, M.enamel, -.039);
+
+  const housing = new T.Shape();
+  housing.moveTo(-.135, 2.674);
+  housing.quadraticCurveTo(-.227, 2.674, -.230, 2.761);
+  housing.lineTo(-.230, 2.935);
+  housing.quadraticCurveTo(-.227, 3.039, -.132, 3.039);
+  housing.lineTo(.126, 3.039);
+  housing.quadraticCurveTo(.225, 3.039, .225, 2.935);
+  housing.lineTo(.225, 2.772);
+  housing.quadraticCurveTo(.225, 2.674, .133, 2.674);
+  housing.closePath();
+  const bore = new T.Path();
+  bore.absarc(0, C.center, .104, 0, Math.PI * 2, true);
+  housing.holes.push(bore);
+  extrudedAxially(staticBody, housing, .775, M.enamel, -.119);
+  ring(staticBody, .110, .007, M.darkSteel, -.121, C.center, 0, 'x');
+  annularFlange(unit, .652, .047, .102, .079, M.darkSteel).position.y = C.center;
+  cylinder(staticBody, .057, .107, M.steel, .721, C.center, 0, 'x');
+  for (const [x, y] of [[.025, 2.686], [.251, 2.650]]) {
+    cylinder(staticBody, .037, .016, M.darkSteel, x, y, .228, 'z', undefined, 24);
+    cylinder(staticBody, .031, .012, M.inset, x, y, .235, 'z', undefined, 24);
   }
-  ring(quill, .096, .007, M.red, -.376, C.center, 0, 'x');
-  batch(quill);
+  bolt(staticBody, .348, 3.039, .035, 'y', .013);
+  for (const z of [-.338, .337]) {
+    box(staticBody, .021, .089, .120, M.darkSteel, -.081, 2.408, z, .007);
+    cylinder(staticBody, .011, .010, M.steel, -.094, 2.419, z + .025, 'x', undefined, 12);
+    cylinder(staticBody, .011, .010, M.steel, -.094, 2.419, z - .026, 'x', undefined, 12);
+  }
+  cylinder(staticBody, .014, .143, M.darkSteel, -.106, 2.442, .315, 'x', undefined, 16);
+  cylinder(staticBody, .023, .033, M.steel, -.186, 2.442, .315, 'x', undefined, 6);
+  cylinder(staticBody, .016, .008, M.inset, .381, 2.490, .417, 'z', undefined, 14);
+  batch(staticBody);
+
+  const wheelTail = wheel(unit, .780, C.center, 0, .253, 'q', 'Tailstock quill handwheel', true, 'x');
+  const leverA = tailstockLever(unit, .086, 2.940, -.214, [.102, .238, -.086], 'qlock', 'Quill lock');
+  const leverB = tailstockLever(unit, .421, 2.932, -.219, [.169, .324, -.146], 'tlock', 'Tailstock clamp');
+  const quill = group(unit);
+  cylinder(quill, .0955, .887, M.chrome, -.0915, C.center, 0, 'x', undefined, 64);
+  ring(quill, .092, .0030, M.darkSteel, -.529, C.center, 0, 'x');
+  tailstockRuler(quill);
   const center = group(unit);
-  cylinder(center, .114, .119, M.steel, -.588, C.center, 0, 'x');
-  cylinder(center, .104, .071, M.black, -.649, C.center, 0, 'x');
-  cylinder(center, .07, .142, M.chrome, -.752, C.center, 0, 'x', .002);
-  batch(center);
+  const live = group(center, -.822, C.center, 0);
+  live.rotation.y = Math.PI / 2;
+  turned(live, [[0, 0], [.092, .056], [.113, .060], [.122, .091],
+    [.135, .110], [.165, .116], [.245, .116], [.254, .106],
+    [.275, .095], [.286, .072], [.308, .072], [.308, 0]], M.chrome);
+  cylinder(live, .117, .034, M.black, 0, 0, .206, 'z', undefined, 56);
+  ring(live, .114, .0035, M.steel, 0, 0, .158);
+  ring(live, .103, .0035, M.darkSteel, 0, 0, .265);
+  batch(live);
   const drills = {};
   for (const [id, tool] of Object.entries(TOOLS)) {
     if (tool.type !== 'drill') continue;
@@ -858,8 +999,8 @@ function buildTailstock(scene) {
     cylinder(drill, .126, .144, M.black, -.595, C.center, 0, 'x', .062, 28);
     for (const x of [-.647, -.562]) ring(drill, .102, .008, M.steel, x, C.center, 0, 'x');
     const r = tool.diameter * C.scale / 2;
-    cylinder(drill, r, .18, M.chrome, -.728, C.center, 0, 'x');
-    cylinder(drill, r, .033, M.steel, -.817, C.center, 0, 'x', 0);
+    cylinder(drill, r, .158, M.chrome, -.728, C.center, 0, 'x');
+    cylinder(drill, r, .032, M.steel, -.806, C.center, 0, 'x', 0);
     for (const offset of [0, Math.PI]) {
       const points = Array.from({ length: 47 }, (_, i) => {
         const a = i / 46 * Math.PI * 5 + offset;
@@ -870,7 +1011,25 @@ function buildTailstock(scene) {
     batch(drill);
     drills[id] = drill;
   }
-  textDecal(unit, '◆    MT3', .239, .098, .355, 2.68, .264, { bg: '#23292a', color: '#d7d3c1' });
+  const instruction = canvasTex(768, 276, (c, w, h) => {
+    c.fillStyle = '#1b1d1d';
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#dedbd0';
+    c.lineWidth = 5;
+    c.strokeRect(17, 17, w - 34, h - 34);
+    c.beginPath();
+    c.moveTo(112, 57); c.lineTo(48, 198); c.lineTo(176, 198); c.closePath();
+    c.moveTo(112, 105); c.lineTo(112, 152); c.stroke();
+    c.beginPath(); c.arc(112, 172, 3.5, 0, Math.PI * 2); c.stroke();
+    c.beginPath();
+    c.moveTo(222, 114); c.lineTo(371, 114); c.lineTo(371, 68); c.lineTo(532, 68);
+    c.lineTo(532, 103); c.lineTo(607, 103); c.lineTo(607, 180); c.lineTo(534, 180);
+    c.lineTo(534, 211); c.lineTo(367, 211); c.lineTo(367, 160); c.lineTo(222, 160); c.closePath();
+    c.moveTo(643, 89); c.lineTo(698, 89); c.lineTo(698, 184); c.lineTo(643, 184); c.closePath();
+    c.moveTo(252, 55); c.lineTo(303, 100); c.moveTo(302, 56); c.lineTo(250, 100);
+    c.stroke();
+  });
+  decal(unit, .244, .090, instruction, .423, 2.675, .239, -.16);
   return { unit, wheelTail, leverA, leverB, quill, center, drills };
 }
 
@@ -897,9 +1056,11 @@ export function buildLathe(scene) {
   const steady = buildSteady(scene);
   const update = (sim, smooth) => {
     const lerp = T.MathUtils.lerp;
-    rotating.guard.rotation.x = lerp(rotating.guard.rotation.x, sim.guard ? 0 : guardHinge.open, smooth);
+    rotating.guard.rotation.x = lerp(rotating.guard.rotation.x, sim.guard ? 0 : -guardArc.sweep, smooth);
     rotating.chuck.rotation.x = sim.angle % (Math.PI * 2);
     const count = sim.chuck === 'three' ? 3 : 4;
+    rotating.sleeves.three.visible = count === 3;
+    rotating.sleeves.four.visible = count === 4;
     rotating.jaws.forEach(({ root, holder }, index) => {
       root.visible = index < count;
       root.rotation.x = 2 * Math.PI * index / count;
@@ -939,7 +1100,7 @@ export function buildLathe(scene) {
       obj.visible = sim.attachment === 'drill' && sim.tailTool === key;
       obj.position.x = -sim.position.q * C.scale;
     }
-    tail.wheelTail.rotation.z = -sim.position.q * .175;
+    tail.wheelTail.rotation.z = -sim.position.q * 2 * Math.PI / 2.54;
     tail.leverA.rotation.z = lerp(tail.leverA.rotation.z, sim.quillLocked ? -.37 : .12, smooth);
     tail.leverB.rotation.z = lerp(tail.leverB.rotation.z, sim.tailLocked ? -.28 : .17, smooth);
     steady.visible = sim.steady;

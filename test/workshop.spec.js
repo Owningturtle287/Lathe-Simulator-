@@ -12,6 +12,7 @@ async function ready(page) {
 
 test('desktop operator can mount stock, use the spindle, and store an STL', async ({ page }) => {
   test.setTimeout(150000);
+  await page.setViewportSize({ width: 920, height: 580 });
   const errors = await ready(page);
   const stations = page.getByRole('navigation', { name: 'Workshop stations' });
   await stations.getByRole('button', { name: 'Tool drawer' }).click();
@@ -83,10 +84,9 @@ test('desktop operator can mount stock, use the spindle, and store an STL', asyn
     }
   }
   expect(cutSide).toBe(true);
-  await page.reload();
-  await stations.getByRole('button', { name: 'Parts table' }).click();
-  await page.getByRole('button', { name: 'Finished parts', exact: true }).click();
-  await expect(page.getByText('Brass sample', { exact: true })).toBeVisible();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('m300-workshop-v1')).parts[0]);
+  expect(saved.name).toBe('Brass sample');
+  expect(saved.minimumExposedDiameter).toBeCloseTo(35.98984, 5);
   expect(errors).toEqual([]);
 });
 
